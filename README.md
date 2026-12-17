@@ -1,6 +1,6 @@
 # Altitude · Flight Weather Forensics
 
-**Versione 0.2.0 – prototipo funzionale, non operativo.** Interfaccia italiana, UTC, cartografia Web Mercator. Nessun server applicativo, nessuna chiave API richiesta; file elaborati localmente nel browser.
+**Versione 0.3-dev – prototipo funzionale, non operativo.** Interfaccia italiana, UTC, cartografia Web Mercator. Nessun server applicativo, nessuna chiave API richiesta; file elaborati localmente nel browser.
 
 ## Avvio rapido
 
@@ -28,3 +28,7 @@ Aprire `index.html` in un browser moderno oppure eseguire `python3 -m http.serve
 Nessuna ricerca storica automatica per numero di volo, nessun accesso alle API commerciali, nessuna inferenza certa di atterraggio o causa del dirottamento. Non pubblicare casi o tracce sensibili nel repository: l'applicazione è pubblica ma i file importati non vengono inviati al server; le richieste OSM/WMS rivelano area e, per il meteo, orario al servizio esterno. Il caso demo è contrassegnato nelle esportazioni. Non utilizzare per navigazione o decisioni operative.
 
 Fonti: [readsb trace schema](https://github.com/wiedehopf/readsb/blob/dev/README-json.md), [EUMETView](https://view.eumetsat.int/), [GeoServer WMS TIME](https://docs.geoserver.org/main/en/user/services/wms/time/), [OpenStreetMap tile policy](https://operations.osmfoundation.org/policies/tiles/), [Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/) (public domain, cartografia generalizzata 1:110m). Rispettare licenze dei dati esterni e non prelevare massivamente le tessere OSM.
+
+## Aggiornamento 0.3-dev — acquisizione documentale
+
+La scheda caso conserva numero volo, callsign, registrazione, ICAO hex, data archivio, orari UTC dichiarati e fonte di identificazione. Anche senza traccia, il pulsante Centra tracciati centra gli aeroporti noti del caso. I metadati non costituiscono una traccia né una verifica di atterraggio. Il progetto JSON può essere riaperto localmente senza interrogare Flightera. Nessuno scraping, polling o chiamata API a Flightera è attivato. Per uso professionale, ottenere le autorizzazioni per qualsiasi acquisizione automatica e verificare la licenza di conservazione e uso documentale. Non archiviare fascicoli nel repository pubblico; salvare i progetti in un archivio dello studio protetto e tenere gli originali. Cartografia e WMS rivelano comunque zona e/o tempo ai relativi fornitori.
