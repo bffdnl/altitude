@@ -36,3 +36,7 @@ La scheda caso conserva numero volo, callsign, registrazione, ICAO hex, data arc
 ### Apertura puntuale dello storico
 
 Il pulsante ADS-B Exchange genera un collegamento con `icao` e `showTrace` per l'identificativo e il giorno UTC selezionati. Non scarica il dataset né garantisce che il volo sia disponibile. Importare il file effettivo e verificare callsign e intervallo, perché un aeromobile può effettuare più voli nello stesso giorno. La ricerca automatica e la cache delle fonti non sono ancora implementate.
+
+### METAR automatici (sperimentale)
+
+Compilare gli aeroporti ICAO e la data UTC nella sezione storico. Premere **Acquisisci METAR storici del caso**. Il modulo `js/iem.js` effettua una singola richiesta documentata IEM per 1–3 stazioni, un giorno UTC, report ordinari e speciali. Nessun polling né retry automatico. Risposte valide non vuote in localStorage (20 chiavi al massimo, scadenza 30 giorni per date storiche / 1 ora per date recenti). Intervallo minimo locale 30 s; HTTP 403/429 sospende le richieste rispettando Retry-After o 24 h in sua assenza. I limiti sono per browser, non un limite globale del sito. Non si presume copertura di tutte le stazioni. Il CSV può essere importato manualmente se il servizio non consente CORS. Il collegamento diretto è sperimentale: non verificato con risposta reale in questo ambiente. I dati IEM sono osservazioni archiviate con controlli di qualità limitati. Documentazione: https://mesonet.agron.iastate.edu/request/download.phtml. Nessuna acquisizione automatica da Flightera in questa versione.
