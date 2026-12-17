@@ -1,0 +1,10 @@
+const assert=require('node:assert/strict'),C=require('../js/core.js');
+const base=Date.parse('2026-01-15T14:00:00Z');
+assert.equal(C.time('2026-01-15 14:00:00'),base);
+assert.equal(C.time(base/1000),base);assert.equal(C.time('2026-01-15T15:00:00+01:00'),base);
+assert.equal(C.point(43,10,base,'ground',0).alt,0);assert.equal(C.point(91,10,base,0,0),null);
+let t=C.parse(JSON.stringify({timestamp:base/1000,hex:'aabbcc',trace:[[0,43,10,1000,150],[60,44,11,'ground',0]]}),'a.json')[0];assert.equal(t.points[1].t,base+60000);assert.equal(t.points[1].alt,0);
+let p=C.parse('timestamp,latitude,longitude,altitude_ft,speed_kt\n2026-01-15T14:00:00Z,43,10,0,0','test.csv')[0].points[0];assert.equal(p.gs,0);assert.equal(p.t,base);
+assert.equal(C.availableTime('2026-01-15T14:00:00Z/2026-01-15T15:00:00Z/PT10M',base+15*60000),base+10*60000);assert.equal(C.availableTime('2026-01-15T14:00:00Z',base+40*60000),null);assert.equal(C.availableTime('2026-01-15T14:10:00Z',base),null);
+assert.equal(C.last(t.points,base-1),null);assert.equal(C.last(t.points,base+2000).lat,43);
+let [x,y]=C.merc(43.7,10.4,8);let [lat,lon]=C.inv(x,y,8);assert.ok(Math.abs(lat-43.7)<1e-8&&Math.abs(lon-10.4)<1e-8);console.log('Core tests: OK');
