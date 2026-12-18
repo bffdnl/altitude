@@ -259,7 +259,7 @@ async function flightLookup(){
   await $('searchAero').onclick();if(epoch!==auditEpoch||$('flightNumber').value!==q.number||$('flightDate').value!==q.day)return;
   if(!aeroFlights.length)throw Error('Nessun candidato ADS-B identificato per questa giornata UTC. '+$('aeroStatus').textContent);
   info.textContent=aeroFlights.length+' candidato/i ADS-B: il numero commerciale e la destinazione prevista non sono verificati. Seleziona dopo confronto con una fonte indipendente.';
-  if(aeroFlights.length===1){$('aeroResults').value=aeroFlights[0].flight_id;aeroSelection();info.textContent+=' Unico candidato pre-selezionato; non confermato.';}
+  if(aeroFlights.length===1){const selected=aeroFlights[0].flight_id,key=searchKey(),aeroId=aeroEpoch;$('aeroResults').value=selected;aeroSelection();info.textContent='Unico candidato ADS-B (NON confermato): carico la traccia come ipotesi e non come identificazione certa, rispettando la pausa tra richieste.';await new Promise(ok=>setTimeout(ok,10050));if(epoch!==auditEpoch||aeroId!==aeroEpoch||key!==searchKey()||$('aeroResults').value!==selected||$('flightNumber').value!==q.number||$('flightDate').value!==q.day)return;if(!tracks.some(t=>t.flightId===selected))await $('loadAero').onclick();}
  }catch(e){if(epoch===auditEpoch){info.textContent=e.message+' — è possibile integrare una fonte indipendente nei campi avanzati.';$('lookupAssist').open=true;if(aw&&!audit.some(a=>a.url===aw.url))await recordEvidence({provider:'Wikidata',kind:'Ricerca compagnia',url:aw.url,outcome:'non acquisito',details:e.message},epoch)}}finally{button.disabled=false}
 }
 $('flightSearchForm').onsubmit=e=>{e.preventDefault();flightLookup().catch(err=>$('flightLookupStatus').textContent=err.message)};
