@@ -11,6 +11,7 @@ jobs:
         with:
           node-version: '22'
       - run: node tests/core.test.js
+      - run: node tests/weather.test.js
       - run: node tests/iem.test.js
       - run: node tests/adsb-aero.test.js
       - run: node --check js/adsb-aero.js

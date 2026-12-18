@@ -1,12 +1,20 @@
 /* Browser integration: synthetic fixtures only. No requests to external data providers. */
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const {chromium}=require('playwright');
+const {chromium}=require('playwright'),zlib=require('node:zlib');
 const root=path.join(__dirname,'..'),date='2026-01-15',start=Date.parse(date+'T14:00:00Z'),id='abcdef:'+date+'T14:00:00Z';
-const flight={flight_id:id,icao24:'abcdef',callsign:'TEST01',registration:'TEST',start_ts:date+'T14:00:00Z',end_ts:date+'T14:15:00Z',start_airport_ident:'EDDM',end_airport_ident:null,point_count:4,raw_point_count:8,path:{type:'MultiLineString',coordinates:[[[11.78,48.34,1800],[11.5,47.9,10000]],[[11.2,45.4,9000],[10.61,43.72,5300]]]},timestamps:[[start/1000,start/1000+120],[start/1000+420,start/1000+900]],path_gs:[[[start/1000,90]],[[start/1000+420,250]]]};
+const flight={flight_id:id,icao24:'abcdef',callsign:'TEST01',registration:'N123AB',start_ts:date+'T14:00:00Z',end_ts:date+'T14:15:00Z',start_airport_ident:'EDDM',end_airport_ident:null,point_count:4,raw_point_count:8,path:{type:'MultiLineString',coordinates:[[[11.78,48.34,1800],[11.5,47.9,10000]],[[11.2,45.4,9000],[10.61,43.72,5300]]]},timestamps:[[start/1000,start/1000+120],[start/1000+420,start/1000+900]],path_gs:[[[start/1000,90]],[[start/1000+420,250]]]};
 const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jH6sAAAAASUVORK5CYII=','base64');
+// A valid opaque PNG of the requested dimensions, generated without external dependencies.
+function pngOf(w,h){
+ const crc=b=>{let c=0xffffffff;for(let v of b){c^=v;for(let i=0;i<8;i++)c=c>>>1^((c&1)?0xedb88320:0)}return (c^0xffffffff)>>>0};
+ const chunk=(type,data)=>{const a=Buffer.from(type),len=Buffer.alloc(4),sum=Buffer.alloc(4);len.writeUInt32BE(data.length);sum.writeUInt32BE(crc(Buffer.concat([a,data])));return Buffer.concat([len,a,data,sum])};
+ const header=Buffer.alloc(13);header.writeUInt32BE(w);header.writeUInt32BE(h,4);header[8]=8;header[9]=2;
+ const raster=Buffer.alloc((w*3+1)*h,100);for(let y=0;y<h;y++)raster[y*(w*3+1)]=0;
+ return Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]),chunk('IHDR',header),chunk('IDAT',zlib.deflateSync(raster)),chunk('IEND',Buffer.alloc(0))]);
+}
 const capability=`<?xml version="1.0"?><WMT_MS_Capabilities version="1.1.1"><Capability><Layer><SRS>EPSG:3857</SRS><Layer><Name>mtg_fd:ir105_hrfi</Name><Title>Test IR</Title><Extent name="time">${date}T14:00:00Z/${date}T14:30:00Z/PT10M</Extent></Layer></Layer></Capability></WMT_MS_Capabilities>`;
 (async()=>{
- const browser=await chromium.launch({headless:true});
+ const browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}: {})});
  try {
  const page=await browser.newPage({viewport:{width:1440,height:1000},acceptDownloads:true});
  const errors=[],counts={query:0,detail:0,iem:0,cap:0,frame:0};page.on('pageerror',e=>errors.push(e.message));
@@ -24,12 +32,13 @@ const capability=`<?xml version="1.0"?><WMT_MS_Capabilities version="1.1.1"><Cap
   if(u.hostname==='mesonet.agron.iastate.edu'){counts.iem++;return r.fulfill({contentType:'text/csv',body:'station,valid,metar\nEDDM,2026-01-15 14:00,EDDM 151400Z 27015KT 9999 SCT030\n',headers})}
   if(u.hostname==='view.eumetsat.int'){
    if(u.searchParams.get('REQUEST')==='GetCapabilities'){counts.cap++;return r.fulfill({contentType:'application/xml',body:capability,headers})}
-   counts.frame++;return r.fulfill({contentType:'image/png',body:png,headers});
+   counts.frame++;return r.fulfill({contentType:'image/png',body:pngOf(+u.searchParams.get('WIDTH'),+u.searchParams.get('HEIGHT')),headers});
   }
   return r.fulfill({contentType:'image/png',body:png,headers});
  });
  await page.goto('https://altitude.test/',{waitUntil:'domcontentloaded'});
  await page.selectOption('#baseStyle','offline');
+ await page.evaluate(()=>{document.querySelector('#advancedCase').open=true;document.querySelector('#advancedAero').open=true});
  await page.fill('#flightNumber','TEST123');await page.fill('#callsign','TEST99');
  await page.fill('#origin','EDDM');await page.fill('#destination','LIRQ');await page.fill('#alternate','LIRP');
  await page.fill('#archiveDate',date);await page.fill('#hex','abcdef');
@@ -45,14 +54,26 @@ const capability=`<?xml version="1.0"?><WMT_MS_Capabilities version="1.1.1"><Cap
  await page.fill('#jump',date+'T14:18');await page.dispatchEvent('#jump','change');
  assert.equal(await page.locator('#vectors circle[fill="#59dff4"]').count(),0,'no aircraft marker after last point');
  await page.click('#fetchMetar');await page.waitForFunction(()=>document.querySelector('#iemStatus').textContent.includes('EDDM: 1'));
- await page.click('#capabilities');await page.waitForFunction(()=>document.querySelector('#wmsInfo').textContent.includes('Prodotto verificato'));
- await page.check('#wmsEnabled');await page.waitForFunction(()=>document.querySelector('#weatherStatus').textContent.includes('frame richiesto'));
+ await page.click('#loadSeries');await page.waitForFunction(()=>document.querySelector('#seriesStatus').textContent.includes('3/3 frame pronti'),{},{timeout:20000});
+ assert.equal(await page.locator('#frameStrip button').count(),3);
+ await page.click('#frameStrip button:nth-child(2)');assert.match(await page.textContent('#satStamp'),/14:10 UTC/);
+ await page.click('#zoomIn');await page.click('#zoomOut');await page.click('#forward');
+ assert.equal(counts.frame,3,'no additional weather network on replay or zoom');
  const dlPromise=page.waitForEvent('download');await page.click('#save');const dl=await dlPromise;const exported=JSON.parse(fs.readFileSync(await dl.path(),'utf8'));
- assert.equal(exported.tracks[0].points[2].breakBefore,true);assert.equal(exported.metars.length,1);assert.equal(exported.tracks[0].observedArrival,null);
+ assert.equal(exported.tracks[0].points[2].breakBefore,true);assert.equal(exported.metars.length,1);assert.equal(exported.frames.length,3);assert.equal(exported.tracks[0].observedArrival,null);
  await page.setInputFiles('#projectInput',{name:'test-project.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(exported))});
  await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Progetto aperto'));
  assert.equal(await page.evaluate(()=>projectFile().tracks[0].points[2].breakBefore),true);
- assert.equal(counts.query,1);assert.equal(counts.detail,1);assert.equal(counts.iem,1);assert.equal(counts.cap,1);assert.ok(counts.frame>=1);
+ assert.equal(counts.query,1);assert.equal(counts.detail,1);assert.equal(counts.iem,1);assert.equal(counts.cap,1);assert.equal(counts.frame,3);assert.equal(await page.locator('#frameStrip button').count(),3);
+ // A second workflow: copy a single flight card, exact registration, automatic matching and satellite.
+ await page.evaluate(()=>{document.querySelector('#lookupAssist').open=true;localStorage.removeItem('altitude:aero:v1:last')});
+ await page.fill('#flightNumber','EN1234');await page.fill('#flightDate',date);
+ await page.fill('#flighteraText','EN1234\n15. Jan 2026\nMUC\nFLR\nDEPARTURE\n15 Jan 15:00 CET\n14:00 UTC\nARRIVAL\nDiverted to Pisa (PSA)\nAIRCRAFT N123AB\nIDENTIFIER DLA1234');
+ await page.click('#parseFlightera');
+ await page.waitForFunction(()=>document.querySelector('#flightLookupStatus').textContent.includes('Traccia importata; sequenza satellite'),{},{timeout:25000});
+ assert.equal(await page.inputValue('#origin'),'EDDM');assert.equal(await page.inputValue('#alternate'),'LIRP');
+ await page.waitForFunction(()=>document.querySelector('#seriesStatus').textContent.includes('4/4 frame pronti'),{},{timeout:25000});
+ assert.equal(await page.locator('#frameStrip button').count(),4);assert.equal(counts.query,2);
  assert.deepEqual(errors,[]);console.log('Browser integration passed',counts);
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});
