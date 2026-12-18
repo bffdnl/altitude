@@ -1,0 +1,58 @@
+/* Browser integration: synthetic fixtures only. No requests to external data providers. */
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const {chromium}=require('playwright');
+const root=path.join(__dirname,'..'),date='2026-01-15',start=Date.parse(date+'T14:00:00Z'),id='abcdef:'+date+'T14:00:00Z';
+const flight={flight_id:id,icao24:'abcdef',callsign:'TEST01',registration:'TEST',start_ts:date+'T14:00:00Z',end_ts:date+'T14:15:00Z',start_airport_ident:'EDDM',end_airport_ident:null,point_count:4,raw_point_count:8,path:{type:'MultiLineString',coordinates:[[[11.78,48.34,1800],[11.5,47.9,10000]],[[11.2,45.4,9000],[10.61,43.72,5300]]]},timestamps:[[start/1000,start/1000+120],[start/1000+420,start/1000+900]],path_gs:[[[start/1000,90]],[[start/1000+420,250]]]};
+const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jH6sAAAAASUVORK5CYII=','base64');
+const capability=`<?xml version="1.0"?><WMT_MS_Capabilities version="1.1.1"><Capability><Layer><SRS>EPSG:3857</SRS><Layer><Name>mtg_fd:ir105_hrfi</Name><Title>Test IR</Title><Extent name="time">${date}T14:00:00Z/${date}T14:30:00Z/PT10M</Extent></Layer></Layer></Capability></WMT_MS_Capabilities>`;
+(async()=>{
+ const browser=await chromium.launch({headless:true});
+ try {
+ const page=await browser.newPage({viewport:{width:1440,height:1000},acceptDownloads:true});
+ const errors=[],counts={query:0,detail:0,iem:0,cap:0,frame:0};page.on('pageerror',e=>errors.push(e.message));
+ page.on('dialog',d=>d.accept());
+ await page.route('**/*',async r=>{
+  const u=new URL(r.request().url()),headers={'access-control-allow-origin':'*'};
+  if(u.hostname==='altitude.test'){
+   const f=path.join(root,u.pathname==='/'?'index.html':u.pathname.slice(1));return r.fulfill({path:f});
+  }
+  if(r.request().method()==='OPTIONS')return r.fulfill({status:204,headers:{...headers,'access-control-allow-methods':'GET,POST,OPTIONS','access-control-allow-headers':'content-type'}});
+  if(u.hostname==='adsb.aero'){
+    if(u.pathname.endsWith('/query')){counts.query++;assert.equal(r.request().postDataJSON().include_path,false);return r.fulfill({json:{flights:[flight]},headers})}
+    counts.detail++;return r.fulfill({json:flight,headers});
+  }
+  if(u.hostname==='mesonet.agron.iastate.edu'){counts.iem++;return r.fulfill({contentType:'text/csv',body:'station,valid,metar\nEDDM,2026-01-15 14:00,EDDM 151400Z 27015KT 9999 SCT030\n',headers})}
+  if(u.hostname==='view.eumetsat.int'){
+   if(u.searchParams.get('REQUEST')==='GetCapabilities'){counts.cap++;return r.fulfill({contentType:'application/xml',body:capability,headers})}
+   counts.frame++;return r.fulfill({contentType:'image/png',body:png,headers});
+  }
+  return r.fulfill({contentType:'image/png',body:png,headers});
+ });
+ await page.goto('https://altitude.test/',{waitUntil:'domcontentloaded'});
+ await page.selectOption('#baseStyle','offline');
+ await page.fill('#flightNumber','TEST123');await page.fill('#callsign','TEST99');
+ await page.fill('#origin','EDDM');await page.fill('#destination','LIRQ');await page.fill('#alternate','LIRP');
+ await page.fill('#archiveDate',date);await page.fill('#hex','abcdef');
+ await page.fill('#departureUTC',date+'T14:00');await page.fill('#landingUTC',date+'T14:20');
+ await page.click('#searchAero');await page.waitForFunction(()=>document.querySelector('#aeroResults').options.length===2);
+ await page.selectOption('#aeroResults',id);assert.match(await page.textContent('#aeroCandidate'),/non identificato/);
+ await page.evaluate(()=>localStorage.removeItem('altitude:aero:v1:last')); // simulate elapsed request interval
+ await page.click('#loadAero');await page.waitForFunction(()=>document.querySelector('#tracksList').textContent.includes('4 pt'));
+ assert.match(await page.textContent('#evidence'),/Callsign dichiarato e osservato differenti/);
+ assert.match(await page.textContent('#replayBasis'),/INTERVALLO DICHIARATO/);
+ await page.fill('#jump',date+'T14:05');await page.dispatchEvent('#jump','change');
+ assert.equal(await page.locator('#vectors circle[fill="#59dff4"]').count(),0,'no aircraft marker in explicit gap');
+ await page.fill('#jump',date+'T14:18');await page.dispatchEvent('#jump','change');
+ assert.equal(await page.locator('#vectors circle[fill="#59dff4"]').count(),0,'no aircraft marker after last point');
+ await page.click('#fetchMetar');await page.waitForFunction(()=>document.querySelector('#iemStatus').textContent.includes('EDDM: 1'));
+ await page.click('#capabilities');await page.waitForFunction(()=>document.querySelector('#wmsInfo').textContent.includes('Prodotto verificato'));
+ await page.check('#wmsEnabled');await page.waitForFunction(()=>document.querySelector('#weatherStatus').textContent.includes('frame richiesto'));
+ const dlPromise=page.waitForEvent('download');await page.click('#save');const dl=await dlPromise;const exported=JSON.parse(fs.readFileSync(await dl.path(),'utf8'));
+ assert.equal(exported.tracks[0].points[2].breakBefore,true);assert.equal(exported.metars.length,1);assert.equal(exported.tracks[0].observedArrival,null);
+ await page.setInputFiles('#projectInput',{name:'test-project.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(exported))});
+ await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Progetto aperto'));
+ assert.equal(await page.evaluate(()=>projectFile().tracks[0].points[2].breakBefore),true);
+ assert.equal(counts.query,1);assert.equal(counts.detail,1);assert.equal(counts.iem,1);assert.equal(counts.cap,1);assert.ok(counts.frame>=1);
+ assert.deepEqual(errors,[]);console.log('Browser integration passed',counts);
+ }finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1});

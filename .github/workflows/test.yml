@@ -12,5 +12,11 @@ jobs:
           node-version: '22'
       - run: node tests/core.test.js
       - run: node tests/iem.test.js
+      - run: node tests/adsb-aero.test.js
+      - run: node --check js/adsb-aero.js
       - run: node --check js/app.js
       - run: node --check js/iem.js
+
+      - run: npm install --no-save --no-package-lock playwright@1.58.2
+      - run: npx playwright install --with-deps chromium
+      - run: node tests/browser.test.cjs
