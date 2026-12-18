@@ -3,18 +3,19 @@
 function factory(C){
  'use strict';
  const base='https://adsb.aero/api/v1', license='https://opendatacommons.org/licenses/odbl/1-0/', prefix='altitude:aero:v1:', dayms=86400000, cooldown=10000;
- function query(day,hex,callsign){
+ function query(day,hex,callsign,registration=""){
   const start=Date.parse(day+'T00:00:00Z');
   if(!/^\d{4}-\d{2}-\d{2}$/.test(day)||!Number.isFinite(start)||new Date(start).toISOString().slice(0,10)!==day||start>Date.now())throw Error('Selezionare un giorno UTC valido.');
-  hex=String(hex||'').trim().toLowerCase();callsign=String(callsign||'').trim().toUpperCase();
+  hex=String(hex||'').trim().toLowerCase();callsign=String(callsign||'').trim().toUpperCase();registration=String(registration||'').trim().toUpperCase();
   if(hex&&!/^[a-f0-9]{6}$/.test(hex))throw Error('ICAO hex non valido.');
-  if(!hex&&!/^[A-Z0-9]{3,8}$/.test(callsign))throw Error('Inserire ICAO hex o callsign ICAO (3–8 caratteri). Il numero commerciale può essere diverso.');
-  const body={match:hex?{icao24:[hex]}:{callsign_prefix:callsign},end_date:new Date(start+dayms).toISOString(),window_days:1,limit:20,include_path:false};
-  return {body,hex,callsign,start,end:start+dayms,key:'query:'+day+':'+(hex||callsign)};
+  if(!hex&&registration&&!/^[A-Z0-9-]{3,12}$/.test(registration))throw Error('Registrazione non valida.');
+  if(!hex&&!registration&&!/^[A-Z0-9]{3,8}$/.test(callsign))throw Error('Inserire ICAO hex o callsign ICAO (3–8 caratteri). Il numero commerciale può essere diverso.');
+  const body={match:hex?{icao24:[hex]}:registration?{registration_prefix:registration}:{callsign_prefix:callsign},end_date:new Date(start+dayms).toISOString(),window_days:1,limit:20,include_path:false};
+  return {body,hex,callsign,registration,start,end:start+dayms,key:'query:'+day+':'+(hex|| (registration?'reg:'+registration:'call:'+callsign))};
  }
  function candidates(data,q){
   if(!Array.isArray(data?.flights))throw Error('Risposta elenco voli non riconosciuta.');
-  return data.flights.filter(f=>{let start=C.time(f.start_ts);return typeof f.flight_id==='string'&&start!==null&&start>=q.start&&start<q.end&&(q.hex?String(f.icao24).toLowerCase()===q.hex:String(f.callsign).trim().toUpperCase()===q.callsign)}).sort((a,b)=>C.time(a.start_ts)-C.time(b.start_ts));
+  return data.flights.filter(f=>{let start=C.time(f.start_ts);return typeof f.flight_id==='string'&&start!==null&&start>=q.start&&start<q.end&&(q.hex?String(f.icao24).toLowerCase()===q.hex:q.registration?String(f.registration||'').replace(/-/g,'').trim().toUpperCase()===q.registration.replace(/-/g,''):String(f.callsign).trim().toUpperCase()===q.callsign)}).sort((a,b)=>C.time(a.start_ts)-C.time(b.start_ts));
  }
  function detailPath(id){
   if(typeof id!=='string'||!/^[a-f0-9]{6}:\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/i.test(id))throw Error('Identificativo volo non valido.');
