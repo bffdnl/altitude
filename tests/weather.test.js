@@ -9,6 +9,18 @@ assert.equal(W.select([{t:start,hold:p.hold,series:'a'}],start,'a',p.hold).t,sta
 assert.equal(W.choose(new Map([['msg_fes:ir108',{dim}]]),'infrared',start,end,start).layer,'msg_fes:ir108');
 const u=new URL(W.request(W.endpoint,'mtg_fd:ir105_hrfi',start,{bounds:[8,42,13,49],width:500,height:890}));
 assert.equal(u.searchParams.get('SRS'),'EPSG:3857');
+assert.equal(W.productUrl('nasa-imerg'),W.nasaEndpoint);
+assert.equal(W.productUrl('msg-ir'),W.endpoint);
+assert.equal(W.choose(new Map([['msg_fes:ir108',{dim}]]),'mtg-ir',start,end,start),null);
+const nasaDim='1998-01-01T00:00:00Z/2026-12-01T00:00:00Z/PT30M';
+const nasa=W.choose(new Map([['IMERG_Precipitation_Rate_30min',{dim:nasaDim}]]),'nasa-imerg',start,end,start);
+assert.equal(nasa.plan.cadence,1800000);assert.equal(nasa.plan.times[0],start-15*60000);
+const nasaFrame={layer:nasa.layer,series:JSON.stringify([W.nasaEndpoint,nasa.layer,[8,42,13,49],500,890])};
+assert.equal(W.frameMatches(nasaFrame,'nasa-imerg'),true);
+assert.equal(W.frameMatches(nasaFrame,'rain'),false);
+assert.equal(W.frameMatches(nasaFrame,'custom',W.endpoint,nasa.layer),false);
+assert.equal(W.frameMatches(nasaFrame,'custom',W.nasaEndpoint,nasa.layer),true);
+assert.match(W.attribution(W.nasaEndpoint),/NASA/);
 const db={EDDM:[48,11,'Munich','MUC'],LIRQ:[43,11,'Florence','FLR'],LIRP:[43,10,'Pisa','PSA']};
 const card='EN1934\n18. Nov 2026\nMUC\nFLR\nDEPARTURE\n18 Nov 15:15 CET\n14:15 UTC\nARRIVAL\nDiverted to Pisa (PSA)\nLanded in Pisa at 16:39\nAIRCRAFT\nI-ADJR\nIDENTIFIER\nDLA1934';
 const out=F.parse(card,'EN1934','2026-11-18',db);

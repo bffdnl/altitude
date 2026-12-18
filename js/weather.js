@@ -2,12 +2,29 @@
 (function(root){
 function make(C){
  const WORLD=20037508.342789244,endpoint='https://view.eumetsat.int/geoserver/wms';
+ const nasaEndpoint='https://gibs.earthdata.nasa.gov/wms/epsg3857/best/wms.cgi';
  const products={
   infrared:{label:'Infrarossi · nubi giorno/notte',layers:['mtg_fd:ir105_hrfi','msg_fes:ir108']},
   colour:{label:'Nubi · colore satellitare',layers:['mtg_fd:rgb_geocolour','msg_fes:rgb_eview','msg_fes:rgb_natural']},
   fog:{label:'Nebbia / nubi basse',layers:['mtg_fd:rgb_fog','msg_fes:rgb_fog']},
-  rain:{label:'Precipitazioni stimate · satellite (non radar)',layers:['mtg_fd:h40b','msg_fes:h60b']}
+  rain:{label:'Precipitazioni stimate · satellite (non radar)',layers:['mtg_fd:h40b','msg_fes:h60b']},
+  'msg-ir':{label:'MSG / SEVIRI · IR 10,8 µm',layers:['msg_fes:ir108']},
+  'msg-colour':{label:'MSG / SEVIRI · Nubi Europa (E-View)',layers:['msg_fes:rgb_eview']},
+  'msg-natural':{label:'MSG / SEVIRI · Colore naturale (diurno)',layers:['msg_fes:rgb_natural']},
+  'msg-airmass':{label:'MSG / SEVIRI · Masse d’aria',layers:['msg_fes:rgb_airmass']},
+  'mtg-ir':{label:'MTG / FCI · IR 10,5 µm',layers:['mtg_fd:ir105_hrfi']},
+  'mtg-colour':{label:'MTG / FCI · Geo Colour',layers:['mtg_fd:rgb_geocolour']},
+  'nasa-imerg':{label:'NASA GIBS / IMERG · Precipitazioni stimate · 30 min',layers:['IMERG_Precipitation_Rate_30min'],url:nasaEndpoint}
+ 
  };
+ function productUrl(kind,customUrl){return kind==='custom'?String(customUrl||'').trim():products[kind]?.url||endpoint}
+ function frameMatches(frame,kind,customUrl,customLayer){
+  if(!frame.series)return false;
+  const url=productUrl(kind,customUrl),allowed=kind==='custom'?[String(customLayer||'').trim()]:products[kind]?.layers||[];
+  if(!allowed.includes(frame.layer))return false;
+  try{const [source]=JSON.parse(frame.series);return new URL(source).href===new URL(url).href}catch{return false}
+ }
+ function attribution(url){try{const host=new URL(url).hostname;if(host==='view.eumetsat.int')return '© EUMETSAT · ';if(host==='gibs.earthdata.nasa.gov')return 'NASA EOSDIS GIBS · '}catch{}return ''}
  function duration(s){const m=/^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d+)?)S)?)?$/.exec(s);return m?((+m[1]||0)*86400+(+m[2]||0)*3600+(+m[3]||0)*60+(+m[4]||0))*1000:0}
  function plan(dim,start,end,focus,maxFrames=12){
   if(!Number.isFinite(start)||!Number.isFinite(end)||end<start||end-start>48*3600000)throw Error('Intervallo meteo non valido o oltre 48 ore.');
@@ -54,7 +71,7 @@ function make(C){
   let u=new URL(url);if(u.protocol!=='https:')throw Error('WMS richiede HTTPS.');
   const [w,s,e,n]=area.bounds,x=lon=>lon*WORLD/180,y=lat=>Math.asinh(Math.tan(lat*Math.PI/180))*WORLD/Math.PI;
   if(!area.bounds.every(Number.isFinite)||w>=e||s>=n||w< -180||e>180||s< -85.05113||n>85.05113)throw Error('Estensione non valida.');
-  for(const [k,v] of Object.entries({SERVICE:'WMS',VERSION:'1.1.1',REQUEST:'GetMap',LAYERS:layer,STYLES:'',SRS:'EPSG:3857',BBOX:[x(w),y(s),x(e),y(n)].join(','),WIDTH:area.width,HEIGHT:area.height,FORMAT:'image/png',TRANSPARENT:'TRUE',TIME:new Date(t).toISOString()}))u.searchParams.set(k,v);
+  for(const [k,v] of Object.entries({SERVICE:'WMS',VERSION:'1.1.1',REQUEST:'GetMap',LAYERS:layer,STYLES:'',SRS:'EPSG:3857',BBOX:[x(w),y(s),x(e),y(n)].join(','),WIDTH:area.width,HEIGHT:area.height,FORMAT:'image/png',TRANSPARENT:'TRUE',TIME:new Date(t).toISOString().replace('.000Z','Z')}))u.searchParams.set(k,v);
   return u.href
  }
  function select(frames,t,series,fallbackHold){
@@ -62,7 +79,7 @@ function make(C){
   return frames.filter(f=>(series===null||f.series===series)&&Number.isFinite(f.t)&&f.t<=t&&t-f.t<=(f.hold||fallbackHold)).sort((a,b)=>b.t-a.t)[0]||null
  }
  function retryUntil(value,now){const n=Number(value);if(value&&Number.isFinite(n)&&n>=0)return now+1000*n;const date=Date.parse(value||'');return Number.isFinite(date)?Math.max(now,date):now+86400000}
- return {endpoint,products,plan,choose,region,request,select,retryUntil};
+ return {endpoint,nasaEndpoint,products,productUrl,frameMatches,attribution,plan,choose,region,request,select,retryUntil};
 }
 if(typeof module==='object'&&module.exports)module.exports=make(require('./core'));else root.AltitudeWeather=make(root.AltitudeCore);
 })(globalThis);

@@ -17,7 +17,7 @@ const capability=`<?xml version="1.0"?><WMT_MS_Capabilities version="1.1.1"><Cap
  const browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}: {})});
  try {
  const page=await browser.newPage({viewport:{width:1440,height:1000},acceptDownloads:true});
- const errors=[],counts={query:0,detail:0,iem:0,cap:0,frame:0};page.on('pageerror',e=>errors.push(e.message));
+ const errors=[],counts={query:0,detail:0,iem:0,cap:0,frame:0,nasaCap:0,nasaFrame:0};page.on('pageerror',e=>errors.push(e.message));
  page.on('dialog',d=>d.accept());
  await page.route('**/*',async r=>{
   const u=new URL(r.request().url()),headers={'access-control-allow-origin':'*'};
@@ -30,6 +30,10 @@ const capability=`<?xml version="1.0"?><WMT_MS_Capabilities version="1.1.1"><Cap
     counts.detail++;return r.fulfill({json:flight,headers});
   }
   if(u.hostname==='mesonet.agron.iastate.edu'){counts.iem++;return r.fulfill({contentType:'text/csv',body:'station,valid,metar\nEDDM,2026-01-15 14:00,EDDM 151400Z 27015KT 9999 SCT030\n',headers})}
+  if(u.hostname==='gibs.earthdata.nasa.gov'&&u.pathname.startsWith('/wms/')){
+   if(u.searchParams.get('REQUEST')==='GetCapabilities'){counts.nasaCap++;return r.fulfill({contentType:'application/xml',body:capability.replace('mtg_fd:ir105_hrfi','IMERG_Precipitation_Rate_30min').replace('Test IR','IMERG Test').replace('14:30:00Z/PT10M','15:30:00Z/PT30M'),headers})}
+   counts.nasaFrame++;assert.equal(u.searchParams.get('LAYERS'),'IMERG_Precipitation_Rate_30min');assert.match(u.searchParams.get('TIME'),/T\d\d:(00|30):00Z$/);return r.fulfill({contentType:'image/png',body:pngOf(+u.searchParams.get('WIDTH'),+u.searchParams.get('HEIGHT')),headers});
+  }
   if(u.hostname==='view.eumetsat.int'){
    if(u.searchParams.get('REQUEST')==='GetCapabilities'){counts.cap++;return r.fulfill({contentType:'application/xml',body:capability,headers})}
    counts.frame++;return r.fulfill({contentType:'image/png',body:pngOf(+u.searchParams.get('WIDTH'),+u.searchParams.get('HEIGHT')),headers});
@@ -84,6 +88,20 @@ const capability=`<?xml version="1.0"?><WMT_MS_Capabilities version="1.1.1"><Cap
  await page.click('#frameStrip button:nth-child(9)');assert.match(await page.textContent('#satStamp'),/15:30 UTC/);
  await page.fill('#jump',date+'T15:39');await page.dispatchEvent('#jump','change');assert.match(await page.textContent('#satStamp'),/15:30 UTC/);
  assert.equal(counts.frame,oldFrames,'imported project must not request new satellite images');
+ // Changing the weather product does not change the replay or request new images.
+ const oldClock=await page.textContent('#clock'),oldCoords=await page.textContent('#mapCoords');
+ await page.selectOption('#weatherProduct','nasa-imerg');
+ assert.equal(await page.textContent('#clock'),oldClock);assert.equal(await page.textContent('#mapCoords'),oldCoords);
+ assert.equal(await page.locator('#frameStrip button').count(),0);
+ assert.equal(counts.nasaCap,0);assert.equal(counts.nasaFrame,0);
+ await page.click('#loadSeries');
+ await page.waitForFunction(()=>document.querySelector('#seriesStatus').textContent.includes('4/4 frame pronti'),{},{timeout:25000});
+ assert.equal(counts.nasaCap,1);assert.equal(counts.nasaFrame,4);assert.equal(await page.textContent('#clock'),oldClock);
+ assert.match(await page.textContent('#weatherAttribution'),/NASA/);
+ await page.selectOption('#weatherProduct','infrared');
+ assert.equal(await page.locator('#frameStrip button').count(),9);assert.equal(await page.textContent('#clock'),oldClock);
+ await page.selectOption('#weatherProduct','nasa-imerg');
+ assert.equal(await page.locator('#frameStrip button').count(),4);assert.equal(counts.nasaFrame,4);
  assert.deepEqual(errors,[]);console.log('Browser integration passed',counts);
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});
