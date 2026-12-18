@@ -228,7 +228,7 @@ $('loadAero').onclick=async()=>{
 function renderFlightSummary(){
  const el=$('flightSummary'),c=getCase();el.replaceChildren();
  if(!c.flightNumber&&!c.origin&&!c.destination){el.textContent='Nessun volo selezionato';return}
- el.append(elem('strong',(c.flightNumber||'Volo')+' · '+(c.flightDate||c.archiveDate||'data n/d')), elem('small',c.aircraftSource?.startsWith('Ipotesi di ricerca:')?'CANDIDATO ADS-B · identità commerciale non confermata':''),elem('div',(c.origin||'?')+' → '+(c.destination||'?')+' · prevista'),elem('div','Arrivo riportato: '+(c.alternate||'non identificato')),elem('small','Aeromobile: '+(c.registration||'non identificato')+' · '+(c.callsign||'callsign n/d')));
+ el.append(elem('strong',(c.flightNumber||'Volo')+' · '+(c.flightDate||c.archiveDate||'data n/d')), elem('small',c.aircraftSource?.startsWith('Ipotesi di ricerca:')?'RICERCA ADS-B · identità commerciale non confermata':c.routeSource==='Destinazione programmata non verificata'?'Identificazione in corso · identità commerciale non confermata':''),elem('div',(c.origin||'?')+' → '+(c.destination||'?')+' · prevista'),elem('div','Arrivo riportato: '+(c.alternate||'non identificato')),elem('small','Aeromobile: '+(c.registration||'non identificato')+' · '+(c.callsign||'callsign n/d')));
 }
 let lookupLast=0,lookupBlocked=0;
 async function flightLookup(){
@@ -255,7 +255,7 @@ async function flightLookup(){
    if(epoch!==auditEpoch)return;calls=AltitudeEvidence.airlineCandidates(JSON.parse(raw),aw.suffix);await recordEvidence({provider:'Wikidata (CC0)',kind:'Ipotesi codice ICAO compagnia',url:aw.url,raw,receivedAt:at,cached,details:'Code mapping corrente; non verifica la compagnia operante nella data storica, il codeshare o il callsign effettivo. Candidati: '+calls.join(', ')},epoch);
   }
   if(epoch!==auditEpoch)return;if(calls.length!==1)throw Error('Nessuna corrispondenza univoca compagnia ICAO ('+calls.join(', ')+'). Identificazione indipendente necessaria.');
-  $('callsign').value=calls[0];$('aircraftSource').value='Ipotesi di ricerca: '+calls[0]+'; non è il callsign verificato del volo commerciale';$('advancedAero').open=true;info.textContent='Cerco '+calls[0]+' come ipotesi ADS-B nella giornata UTC, non nella data locale verificata…';
+  $('callsign').value=calls[0];$('aircraftSource').value='Ipotesi di ricerca: '+calls[0]+'; non è il callsign verificato del volo commerciale';$('advancedAero').open=true;renderFlightSummary();info.textContent='Cerco '+calls[0]+' come ipotesi ADS-B nella giornata UTC, non nella data locale verificata…';
   await $('searchAero').onclick();if(epoch!==auditEpoch||$('flightNumber').value!==q.number||$('flightDate').value!==q.day)return;
   if(!aeroFlights.length)throw Error('Nessun candidato ADS-B identificato per questa giornata UTC. '+$('aeroStatus').textContent);
   info.textContent=aeroFlights.length+' candidato/i ADS-B: il numero commerciale e la destinazione prevista non sono verificati. Seleziona dopo confronto con una fonte indipendente.';
