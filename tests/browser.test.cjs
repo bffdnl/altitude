@@ -29,6 +29,7 @@ const capability=`<?xml version="1.0"?><WMT_MS_Capabilities version="1.1.1"><Cap
     if(u.pathname.endsWith('/query')){counts.query++;assert.equal(r.request().postDataJSON().include_path,false);return r.fulfill({json:{flights:[flight]},headers})}
     counts.detail++;return r.fulfill({json:flight,headers});
   }
+  if(u.hostname==='mesonet.agron.iastate.edu'&&u.pathname.endsWith('/taf.py'))return r.fulfill({contentType:'text/csv',body:'station,valid,fx_valid,fx_end_valid,raw,ftype\nEDDM,2026-01-15 12:00,2026-01-15 13:00,2026-01-15 18:00,27012KT 9999,FM\n',headers});
   if(u.hostname==='mesonet.agron.iastate.edu'){counts.iem++;return r.fulfill({contentType:'text/csv',body:'station,valid,metar\nEDDM,2026-01-15 14:00,EDDM 151400Z 27015KT 9999 SCT030\n',headers})}
   if(u.hostname==='gibs.earthdata.nasa.gov'&&u.pathname.startsWith('/wms/')){
    if(u.searchParams.get('REQUEST')==='GetCapabilities'){counts.nasaCap++;return r.fulfill({contentType:'application/xml',body:capability.replace('mtg_fd:ir105_hrfi','IMERG_Precipitation_Rate_30min').replace('Test IR','IMERG Test').replace('14:30:00Z/PT10M','15:30:00Z/PT30M'),headers})}
@@ -64,7 +65,7 @@ const capability=`<?xml version="1.0"?><WMT_MS_Capabilities version="1.1.1"><Cap
  await page.click('#zoomIn');await page.click('#zoomOut');await page.click('#forward');
  assert.equal(counts.frame,3,'no additional weather network on replay or zoom');
  const dlPromise=page.waitForEvent('download');await page.click('#save');const dl=await dlPromise;const exported=JSON.parse(fs.readFileSync(await dl.path(),'utf8'));
- assert.equal(exported.tracks[0].points[2].breakBefore,true);assert.equal(exported.metars.length,1);assert.equal(exported.frames.length,3);assert.equal(exported.tracks[0].observedArrival,null);
+ assert.equal(exported.tracks[0].points[2].breakBefore,true);assert.equal(exported.metars.length,1);assert.equal(exported.frames.length,3);assert.equal(exported.tracks[0].observedArrival,null);assert.equal(exported.audit.filter(a=>a.kind==='Ricerca ADS-B').length,1);assert.ok(exported.audit.some(a=>a.kind==='METAR / SPECI'&&a.raw.includes('EDDM')&&a.sha256));assert.ok(exported.audit.some(a=>a.kind==='Tracciato ADS-B'&&a.raw.includes('abcdef')&&a.sha256));
  await page.setInputFiles('#projectInput',{name:'test-project.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(exported))});
  await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Progetto aperto'));
  assert.equal(await page.evaluate(()=>projectFile().tracks[0].points[2].breakBefore),true);
@@ -102,6 +103,8 @@ const capability=`<?xml version="1.0"?><WMT_MS_Capabilities version="1.1.1"><Cap
  assert.equal(await page.locator('#frameStrip button').count(),9);assert.equal(await page.textContent('#clock'),oldClock);
  await page.selectOption('#weatherProduct','nasa-imerg');
  assert.equal(await page.locator('#frameStrip button').count(),4);assert.equal(counts.nasaFrame,4);
+ await page.click('#fetchTaf');await page.waitForFunction(()=>document.querySelector('#tafStatus').textContent.includes('EDDM: 1'));assert.ok(await page.evaluate(()=>projectFile().tafs.length===1));assert.ok(await page.evaluate(()=>projectFile().audit.some(a=>a.kind==='TAF'&&a.raw&&a.sha256)));
+ await page.evaluate(()=>localStorage.removeItem('altitude:aero:v1:last'));await page.fill('#flightNumber','TST123');await page.fill('#flightDate',date);await page.click('#reconstruct');await page.waitForFunction(()=>document.querySelector('#flightLookupStatus').textContent.includes('Nessun candidato'));assert.equal(await page.inputValue('#destination'),'');assert.match(await page.textContent('#flightSummary'),/identità commerciale non confermata/);
  assert.deepEqual(errors,[]);console.log('Browser integration passed',counts);
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});
