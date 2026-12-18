@@ -32,7 +32,7 @@
   async function load(q){
    if(pending)throw Error('Richiesta IEM già in corso.');
    const now=clock(),cached=get('cache:'+q.key);
-   if(cached&&typeof cached.raw==='string'&&Number.isFinite(cached.at)&&now-cached.at<(q.end>now-dayms?3600000:30*dayms))return {rows:parse(cached.raw,q),at:cached.at,cached:true};
+   if(cached&&typeof cached.raw==='string'&&Number.isFinite(cached.at)&&now-cached.at<(q.end>now-dayms?3600000:30*dayms))return {rows:parse(cached.raw,q),raw:cached.raw,at:cached.at,cached:true};
    if((get('blocked')||0)>now)throw Error('Acquisizione IEM sospesa fino al '+new Date(get('blocked')).toISOString()+'.');
    if((get('last')||0)+cooldown>now)throw Error('Attendere almeno 30 secondi tra le richieste IEM.');
    put('last',now);pending=true;
@@ -45,10 +45,11 @@
     if(rows.length){
      try{let keys=get('keys')||[];keys=keys.filter(k=>k!==q.key);keys.push(q.key);while(keys.length>20)storage.removeItem(prefix+'cache:'+keys.shift());put('keys',keys);put('cache:'+q.key,{at,raw});}catch{}
     }
-    return {rows,at,cached:false};
+    return {rows,raw,at,cached:false};
    }finally{pending=false}
   }
   return {load};
  }
  return {query,parse,retryUntil,client};
 };if(typeof module==='object'&&module.exports)module.exports=make(require('./core.js'));else root.AltitudeIEM=make(root.AltitudeCore);})(typeof globalThis!=='undefined'?globalThis:this);
+
