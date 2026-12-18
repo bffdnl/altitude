@@ -228,7 +228,7 @@ $('parseFlightera').onclick=async()=>{
   $('flightNumber').value=q.number;$('flightDate').value=q.day;$('caseName').value=q.number+' · '+q.day;
   for(const name of ['origin','destination','alternate','registration','callsign','departureUTC','landingUTC','notes'])$(name).value=parsed[name]||'';
   $('routeSource').value=src;$('aircraftSource').value=src;$('hex').value='';$('archiveDate').value=parsed.departureUTC?parsed.departureUTC.slice(0,10):q.day;
-  $('advancedAero').open=true;setRange(true);fit();refresh();
+  $('advancedAero').open=true;const dep=C.time(parsed.departureUTC);if(Number.isFinite(dep)){weatherBoundsOverride=[dep-10*60000,dep+120*60000];$('weatherFrom').value=iso(weatherBoundsOverride[0]).slice(0,16);$('weatherTo').value=iso(weatherBoundsOverride[1]).slice(0,16)}setRange(true);fit();refresh();
   info.textContent='Metadati importati dalla scheda fornita. '+(parsed.departureUTC?'Orario UTC estratto.':'Orario UTC non confermato; data ADS-B provvisoria.');
   if(!parsed.registration&&!parsed.callsign){info.textContent+=' Identificativo aeromobile mancante: verifica i dati avanzati.';return}
   await $('searchAero').onclick();
@@ -240,7 +240,12 @@ $('parseFlightera').onclick=async()=>{
   const key=searchKey(),epoch=aeroEpoch,selected=matches[0].flight_id;
   info.textContent+=' Candidato univoco per identificativo, origine e orario; acquisizione in corso dopo il limite di frequenza.';
   await new Promise(ok=>setTimeout(ok,10050));if(key!==searchKey()||epoch!==aeroEpoch||$('aeroResults').value!==selected)return;
-  await $('loadAero').onclick();if(tracks.some(t=>t.flightId===selected)){info.textContent='Traccia importata; avvio della sequenza satellite.';await acquireSatellite()}
+  await $('loadAero').onclick();const imported=tracks.find(t=>t.flightId===selected);if(imported){
+   // Weather context outlasts an incomplete ADS-B trace; no extrapolated positions or inferred landing.
+   const a=imported.points[0]?.t,z=imported.points.at(-1)?.t;
+   if(Number.isFinite(a)&&Number.isFinite(z)&&z-a<47*3600000){weatherBoundsOverride=[a-10*60000,z+20*60000];$('weatherFrom').value=iso(weatherBoundsOverride[0]).slice(0,16);$('weatherTo').value=iso(weatherBoundsOverride[1]).slice(0,16);setRange(true);refresh()}
+   info.textContent='Traccia importata; sequenza satellite con contesto di 10 min prima e 20 min dopo i campioni. Gli orari meteo non sono orari di volo.';await acquireSatellite()
+  }
  }catch(e){info.textContent=e.message;status(e.message,true)}finally{b.disabled=false}
 };
 let iemClient=null;

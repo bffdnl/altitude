@@ -10,9 +10,10 @@ assert.equal(W.choose(new Map([['msg_fes:ir108',{dim}]]),'infrared',start,end,st
 const u=new URL(W.request(W.endpoint,'mtg_fd:ir105_hrfi',start,{bounds:[8,42,13,49],width:500,height:890}));
 assert.equal(u.searchParams.get('SRS'),'EPSG:3857');
 const db={EDDM:[48,11,'Munich','MUC'],LIRQ:[43,11,'Florence','FLR'],LIRP:[43,10,'Pisa','PSA']};
-const card='EN1934\n18. Nov 2026\nMUC\nFLR\nDEPARTURE\n18 Nov 15:15 CET\n14:15 UTC\nARRIVAL\nDiverted to Pisa (PSA)\nAIRCRAFT\nI-ADJR\nIDENTIFIER\nDLA1934';
+const card='EN1934\n18. Nov 2026\nMUC\nFLR\nDEPARTURE\n18 Nov 15:15 CET\n14:15 UTC\nARRIVAL\nDiverted to Pisa (PSA)\nLanded in Pisa at 16:39\nAIRCRAFT\nI-ADJR\nIDENTIFIER\nDLA1934';
 const out=F.parse(card,'EN1934','2026-11-18',db);
 assert.equal(out.origin,'EDDM');assert.equal(out.destination,'LIRQ');assert.equal(out.alternate,'LIRP');assert.equal(out.departureUTC,'2026-11-18T14:15');assert.equal(out.registration,'I-ADJR');
 assert.equal(F.parse(card.replace('15:15 CET','00:15 CET').replace('14:15 UTC','23:15 UTC'),'EN1934','2026-11-18',db).departureUTC,'2026-11-17T23:15');
 assert.throws(()=>F.parse(card,'EN1935','2026-11-18',db));assert.throws(()=>F.parse(card,'EN1934','2026-11-19',db));
 console.log('Weather and local flight import tests passed');
+assert.match(F.parse(card,'EN1934','2026-11-18',db).notes,/16:39/);

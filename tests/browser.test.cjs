@@ -2,7 +2,7 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const {chromium}=require('playwright'),zlib=require('node:zlib');
 const root=path.join(__dirname,'..'),date='2026-01-15',start=Date.parse(date+'T14:00:00Z'),id='abcdef:'+date+'T14:00:00Z';
-const flight={flight_id:id,icao24:'abcdef',callsign:'TEST01',registration:'TEST',start_ts:date+'T14:00:00Z',end_ts:date+'T14:15:00Z',start_airport_ident:'EDDM',end_airport_ident:null,point_count:4,raw_point_count:8,path:{type:'MultiLineString',coordinates:[[[11.78,48.34,1800],[11.5,47.9,10000]],[[11.2,45.4,9000],[10.61,43.72,5300]]]},timestamps:[[start/1000,start/1000+120],[start/1000+420,start/1000+900]],path_gs:[[[start/1000,90]],[[start/1000+420,250]]]};
+const flight={flight_id:id,icao24:'abcdef',callsign:'TEST01',registration:'N123AB',start_ts:date+'T14:00:00Z',end_ts:date+'T14:15:00Z',start_airport_ident:'EDDM',end_airport_ident:null,point_count:4,raw_point_count:8,path:{type:'MultiLineString',coordinates:[[[11.78,48.34,1800],[11.5,47.9,10000]],[[11.2,45.4,9000],[10.61,43.72,5300]]]},timestamps:[[start/1000,start/1000+120],[start/1000+420,start/1000+900]],path_gs:[[[start/1000,90]],[[start/1000+420,250]]]};
 const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jH6sAAAAASUVORK5CYII=','base64');
 // A valid opaque PNG of the requested dimensions, generated without external dependencies.
 function pngOf(w,h){
@@ -65,6 +65,15 @@ const capability=`<?xml version="1.0"?><WMT_MS_Capabilities version="1.1.1"><Cap
  await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Progetto aperto'));
  assert.equal(await page.evaluate(()=>projectFile().tracks[0].points[2].breakBefore),true);
  assert.equal(counts.query,1);assert.equal(counts.detail,1);assert.equal(counts.iem,1);assert.equal(counts.cap,1);assert.equal(counts.frame,3);assert.equal(await page.locator('#frameStrip button').count(),3);
+ // A second workflow: copy a single flight card, exact registration, automatic matching and satellite.
+ await page.evaluate(()=>{document.querySelector('#lookupAssist').open=true;localStorage.removeItem('altitude:aero:v1:last')});
+ await page.fill('#flightNumber','EN1234');await page.fill('#flightDate',date);
+ await page.fill('#flighteraText','EN1234\n15. Jan 2026\nMUC\nFLR\nDEPARTURE\n15 Jan 15:00 CET\n14:00 UTC\nARRIVAL\nDiverted to Pisa (PSA)\nAIRCRAFT N123AB\nIDENTIFIER DLA1234');
+ await page.click('#parseFlightera');
+ await page.waitForFunction(()=>document.querySelector('#flightLookupStatus').textContent.includes('Traccia importata; sequenza satellite'),{},{timeout:25000});
+ assert.equal(await page.inputValue('#origin'),'EDDM');assert.equal(await page.inputValue('#alternate'),'LIRP');
+ await page.waitForFunction(()=>document.querySelector('#seriesStatus').textContent.includes('4/4 frame pronti'),{},{timeout:25000});
+ assert.equal(await page.locator('#frameStrip button').count(),4);assert.equal(counts.query,2);
  assert.deepEqual(errors,[]);console.log('Browser integration passed',counts);
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

@@ -12,6 +12,8 @@ assert.throws(()=>A.normalize({...flight,timestamps:[[]]}));
 assert.equal(A.candidates({flights:[flight]},q).length,1);
 assert.equal(A.candidates({flights:[flight]},A.query(day,'','DLA1934')).length,0);
 assert.equal(A.candidates({flights:[flight]},A.query(day,'','DLA1TW')).length,1);
+assert.deepEqual(A.query(day,'','','I-ADJR').body.match,{registration_prefix:'I-ADJR'});
+assert.equal(A.candidates({flights:[flight]},A.query(day,'','','I-ADJR')).length,1);
 assert.equal(C.parse('track,timestamp,lat,lon,break_before\nT,2026-11-18T14:15:00Z,48,11,true','t.csv')[0].points[0].breakBefore,true);
 (async()=>{
  const items=new Map(),storage={getItem:k=>items.get(k)??null,setItem:(k,v)=>items.set(k,v),removeItem:k=>items.delete(k)};

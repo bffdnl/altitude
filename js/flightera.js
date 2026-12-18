@@ -38,8 +38,9 @@ function make(C){
    const iso=new Date(t).toISOString().slice(0,16);return iso.slice(11)===v.slice(11)?iso:'';
   }
   const departureUTC=sameDay(dep),landingUTC=''; // no inferred arrival
+  const reportedLandingLocal=/Landed in [^\n]{1,100}? at (\d{1,2}:\d{2})\b/i.exec(first)?.[1]||'';
   if(!origin||!destination)throw Error('Aeroporti non identificati con sicurezza; usare i dati avanzati.');
-  return {...q,origin,destination,alternate,registration:reg,callsign:call,departureUTC,landingUTC,diverted:!!div,notes:div?'Flightera: dirottamento riportato. Orario UTC di arrivo effettivo non estratto.':'Destinazioni da scheda Flightera; arrivo effettivo da verificare.'}
+  return {...q,origin,destination,alternate,registration:reg,callsign:call,departureUTC,landingUTC,diverted:!!div,notes:div?('Flightera: dirottamento riportato. '+(reportedLandingLocal?'Arrivo locale riportato: '+reportedLandingLocal+'. ':'')+'Orario UTC di arrivo effettivo non confermato.'):'Destinazioni da scheda Flightera; arrivo effettivo da verificare.'}
  }
  return {validate,airport,parse};
 }
