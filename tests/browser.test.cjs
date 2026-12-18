@@ -74,6 +74,16 @@ const capability=`<?xml version="1.0"?><WMT_MS_Capabilities version="1.1.1"><Cap
  assert.equal(await page.inputValue('#origin'),'EDDM');assert.equal(await page.inputValue('#alternate'),'LIRP');
  await page.waitForFunction(()=>document.querySelector('#seriesStatus').textContent.includes('4/4 frame pronti'),{},{timeout:25000});
  assert.equal(await page.locator('#frameStrip button').count(),4);assert.equal(counts.query,2);
+ // A project with nine historical frames must show all thumbnails, including those after 15:00, even on a narrow desktop.
+ const nine=JSON.parse(JSON.stringify(exported));nine.case.landingUTC=date+'T15:39';nine.now=start+80*60000;nine.frames=Array.from({length:9},(_,i)=>({...nine.frames[0],id:'nine-'+i,t:start+(10+i*10)*60000,hold:601000}));
+ const oldFrames=counts.frame;await page.setViewportSize({width:970,height:900});
+ await page.setInputFiles('#projectInput',{name:'nine-frames.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(nine))});
+ await page.waitForFunction(()=>document.querySelectorAll('#frameStrip button').length===9);
+ assert.match(await page.textContent('#frameCoverage'),/9 fotogrammi disponibili.*15:30 UTC/);
+ assert.equal(await page.evaluate(()=>{const el=document.querySelector('#frameStrip'),r=el.getBoundingClientRect();return [...el.children].every(b=>b.getBoundingClientRect().right<=r.right+1&&b.getBoundingClientRect().left>=r.left-1)}),true,'all thumbnails must be visible without horizontal scrolling');
+ await page.click('#frameStrip button:nth-child(9)');assert.match(await page.textContent('#satStamp'),/15:30 UTC/);
+ await page.fill('#jump',date+'T15:39');await page.dispatchEvent('#jump','change');assert.match(await page.textContent('#satStamp'),/15:30 UTC/);
+ assert.equal(counts.frame,oldFrames,'imported project must not request new satellite images');
  assert.deepEqual(errors,[]);console.log('Browser integration passed',counts);
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});
