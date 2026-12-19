@@ -13,8 +13,6 @@ on:
         type: choice
         options: [auto, prod-0, prod-1, staging-0, test-0, test-1]
         default: auto
-  push:
-    branches: [diagnostic/adsblol-integration]
 permissions:
   contents: read
 jobs:
@@ -22,9 +20,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     env:
-      DAY: ${{ inputs.day || '2023-03-27' }}
-      HEX: ${{ inputs.hex || '44ce66' }}
-      REPLICA: ${{ inputs.replica || 'auto' }}
+      DAY: ${{ inputs.day }}
+      HEX: ${{ inputs.hex }}
+      REPLICA: ${{ inputs.replica }}
     steps:
       - uses: actions/checkout@v4
       - run: python3 tests/adsblol_archive_test.py
@@ -33,9 +31,6 @@ jobs:
           path: .adsblol-offset.json
           key: adsblol-offset-v1-${{ env.DAY }}-${{ env.HEX }}-${{ env.REPLICA }}
       - run: python3 scripts/fetch_adsblol_trace.py --day "$DAY" --hex "$HEX" --replica "$REPLICA"
-      - name: Verify indexed retrieval (diagnostic branch only)
-        if: github.event_name == 'push'
-        run: python3 scripts/fetch_adsblol_trace.py --day "$DAY" --hex "$HEX" --replica "$REPLICA"
       - uses: actions/upload-artifact@v4
         with:
           name: adsblol-trace-${{ env.DAY }}-${{ env.HEX }}
