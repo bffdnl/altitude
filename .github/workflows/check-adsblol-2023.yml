@@ -1,0 +1,68 @@
+name: Diagnostic ADSB.lol historical trace
+on:
+  push:
+    branches: [diagnostic-adsblol-march-2023]
+    paths: [.github/workflows/check-adsblol-2023.yml]
+permissions:
+  contents: read
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Extract one aircraft from one public daily archive
+        shell: bash
+        run: |
+          set -eu
+          mkdir -p result
+          python3 - <<'PY'
+          import datetime as dt, gzip, hashlib, io, json, math, pathlib, tarfile, urllib.request
+          day = "2023-03-27"
+          hexcode = "44ce66"
+          url = "https://github.com/adsblol/globe_history_2023/releases/download/v2023.03.27-planes-readsb-prod-1/v2023.03.27-planes-readsb-prod-1.tar"
+          # Read the public uncompressed tar sequentially. Stop after the target entry.
+          target = "trace_full_" + hexcode + ".json"
+          req = urllib.request.Request(url, headers={"User-Agent":"Altitude-historical-diagnostic/1.0"})
+          found = None
+          with urllib.request.urlopen(req, timeout=35) as response:
+              print("HTTP", response.status, "declared bytes", response.headers.get("Content-Length"), flush=True)
+              declared = int(response.headers.get("Content-Length", "0"))
+              if declared > 1200000000: raise ValueError("archive exceeds one-day byte budget")
+              with tarfile.open(fileobj=response, mode="r|*") as archive:
+                  for member in archive:
+                      if member.isfile() and pathlib.PurePosixPath(member.name).name in (target,target+".gz"):
+                          if not 0 < member.size <= 20_000_000: raise ValueError("trace size not accepted")
+                          found = archive.extractfile(member).read()
+                          path = member.name
+                          break
+          if found is None:
+              print("No corresponding aircraft entry in this archive")
+              raise SystemExit(0)
+          raw_sha = hashlib.sha256(found).hexdigest()
+          content = gzip.decompress(found) if found[:2] == b"\x1f\x8b" else found
+          data = json.loads(content)
+          assert str(data.get("icao",data.get("hex",""))).lower() == hexcode
+          base = float(data["timestamp"])
+          start = dt.datetime.fromisoformat(day+"T10:24:00+00:00").timestamp()
+          end = dt.datetime.fromisoformat(day+"T12:11:00+00:00").timestamp()
+          points = [p for p in data["trace"] if isinstance(p,list) and len(p)>=4 and isinstance(p[0],(int,float)) and start<=base+p[0]<=end and isinstance(p[1],(int,float)) and isinstance(p[2],(int,float))]
+          def iso(t): return dt.datetime.fromtimestamp(t,dt.timezone.utc).isoformat()
+          print("Entry", path, "archive member SHA256", raw_sha, flush=True)
+          print("Full day positions",len(data["trace"]),"selected positions",len(points),flush=True)
+          if len(points)<2: raise SystemExit(0)
+          print("First",iso(base+points[0][0]),points[0][1:5], "Last",iso(base+points[-1][0]),points[-1][1:5],flush=True)
+          callsigns = sorted({str(p[8].get("flight")).strip() for p in points if len(p)>8 and isinstance(p[8],dict) and p[8].get("flight")})
+          print("Reported callsigns within window:", callsigns, flush=True)
+          out = pathlib.Path("result")
+          out.joinpath("original-"+hexcode+(".json.gz" if found[:2]==b"\x1f\x8b" else ".json")).write_bytes(found)
+          derived=dict(data);derived["trace"]=points
+          derived["provenance"]={"provider":"ADSB.lol","archive":url,"entry":path,"memberSha256":raw_sha,"selectedUTC":[iso(start),iso(end)],"license":"ODbL 1.0","transformation":"Only positions in the declared flight time window; no interpolated coordinates; verify identity, origin, destination and observation gaps."}
+          out.joinpath("SN3140-2023-03-27-44ce66.json").write_text(json.dumps(derived,separators=(",",":")),encoding="utf-8")
+          out.joinpath("SOURCE.txt").write_text(json.dumps(derived["provenance"],indent=2)+"\nData source ADSB.lol and contributing feeders. License https://opendatacommons.org/licenses/odbl/1-0/. Aircraft hex and flight association require verification against the historical observations.\n",encoding="utf-8")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: trace-diagnostic
+          path: result/
+          retention-days: 3
+          if-no-files-found: warn
