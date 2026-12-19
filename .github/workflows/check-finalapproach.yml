@@ -1,0 +1,33 @@
+name: Check FinalApproach browser access
+on:
+  push:
+    branches: [probe-finalapproach-cors]
+    paths: [.github/workflows/check-finalapproach.yml]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: One public GET with GitHub Pages Origin
+        shell: bash
+        run: |
+          set -eu
+          curl --silent --show-error --connect-timeout 10 --max-time 25 --max-filesize 1048576 -H 'Origin: https://bffdnl.github.io' -D h.txt -o page.html 'https://finalapproach.net/ba/117/2024/06/15/'
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          headers = Path('h.txt').read_text(errors='replace')
+          page = Path('page.html').read_text(errors='replace')
+          status = re.findall(r'^HTTP/[^ ]+ (\d{3})', headers, re.M)
+          cors = re.findall(r'^access-control-allow-origin:\s*([^\r\n]+)',headers,re.I|re.M)
+          print('HTTP:',status[-1] if status else 'unknown')
+          print('Access-Control-Allow-Origin:',cors or 'absent')
+          print('HTML contains verification notice:', bool(re.search(r'just a moment|performing security verification|verify you are not a bot|cf-chl-',page,re.I)))
+          print('HTML contains record indicators:', bool(re.search(r'Sector detail|recorded sector|sector held',page,re.I)))
+          if status and status[-1]=='200' and any(v.strip() in ('*','https://bffdnl.github.io') for v in cors) and not re.search(r'just a moment|cf-chl-',page,re.I):
+              print('Direct browser access may be possible.')
+          else:
+              print('Direct readable browser response NOT confirmed. Stop; no retry.')
+          PY
