@@ -10,9 +10,8 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-python@v5
         with:
-          node-version: '22'
-      - run: npm install --no-save --no-package-lock playwright@1.58.2 hyparquet@1.35.2 hyparquet-compressors@1.1.5
-      - run: npx playwright install chromium
-      - run: node scripts/probe_adsblol_parquet.mjs
+          python-version: '3.12'
+      - run: pip install pyarrow==21.0.0
+      - run: python scripts/probe_adsblol_parquet_timestamps.py
