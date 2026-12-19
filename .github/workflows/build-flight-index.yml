@@ -1,0 +1,41 @@
+name: Build bounded historic flight index (US BTS)
+on:
+  push:
+    branches: [altitude-v05-provenienza]
+    paths: ['.github/workflows/build-flight-index.yml']
+  workflow_dispatch:
+    inputs:
+      day:
+        description: Date of departure (YYYY-MM-DD)
+        required: true
+        default: '2023-01-15'
+      carrier:
+        description: Two-character IATA marketing carrier (domestic US)
+        required: true
+        default: 'HA'
+permissions:
+  contents: read
+jobs:
+  index:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch one public BTS monthly archive and index one day/carrier
+        env:
+          DAY: ${{ inputs.day || '2023-01-15' }}
+          CARRIER: ${{ inputs.carrier || 'HA' }}
+        run: |
+          set -euo pipefail
+          python3 -c 'import datetime,os,re; d=os.environ["DAY"]; assert re.fullmatch(r"\d{4}-\d{2}-\d{2}",d) and datetime.date.fromisoformat(d)>=datetime.date(2018,1,1) and datetime.date.fromisoformat(d)<=datetime.date.today(); assert re.fullmatch(r"[A-Z0-9]{2}",os.environ["CARRIER"])'
+          YEAR="${DAY:0:4}"
+          MONTH="$((10#${DAY:5:2}))"
+          URL="https://transtats.bts.gov/PREZIP/On_Time_Marketing_Carrier_On_Time_Performance_Beginning_January_2018_${YEAR}_${MONTH}.zip"
+          curl --fail --silent --show-error --connect-timeout 20 --max-time 240 --max-filesize 100000000 "$URL" -o bts.zip
+          python3 scripts/build_flight_index.py --bts-zip bts.zip --day "$DAY" --carrier "$CARRIER" --zones data/bts-airport-zones.json --out generated-index
+      - uses: actions/upload-artifact@v4
+        with:
+          name: historic-flight-index
+          path: generated-index/
+          if-no-files-found: error
+          retention-days: 7

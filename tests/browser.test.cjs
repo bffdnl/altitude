@@ -22,6 +22,8 @@ const capability=`<?xml version="1.0"?><WMT_MS_Capabilities version="1.1.1"><Cap
  await page.route('**/*',async r=>{
   const u=new URL(r.request().url()),headers={'access-control-allow-origin':'*'};
   if(u.hostname==='altitude.test'){
+   if(u.pathname==='/data/flight-index/manifest.json')return r.fulfill({json:{schema:'altitude/flight-index/v1',days:{[date]:['EN']}}});
+   if(u.pathname==='/data/flight-index/'+date+'/EN.json')return r.fulfill({json:{schema:'altitude/flight-index/v1',day:date,carrier:'EN',records:[{number:'EN1234',day:date,origin:'EDDM',destination:'LIRQ',hex:'abcdef',registration:'N123AB',departureUTC:date+'T14:00:00Z',source:{publisher:'SYNTHETIC TEST',url:'https://example.test/fixture',recordId:'fixture',retrievedAt:date+'T15:00:00Z'}}]}});
    const f=path.join(root,u.pathname==='/'?'index.html':u.pathname.slice(1));return r.fulfill({path:f});
   }
   if(r.request().method()==='OPTIONS')return r.fulfill({status:204,headers:{...headers,'access-control-allow-methods':'GET,POST,OPTIONS','access-control-allow-headers':'content-type'}});
@@ -105,9 +107,17 @@ const capability=`<?xml version="1.0"?><WMT_MS_Capabilities version="1.1.1"><Cap
  await page.selectOption('#weatherProduct','nasa-imerg');
  assert.equal(await page.locator('#frameStrip button').count(),4);assert.equal(counts.nasaFrame,4);
  await page.click('#fetchTaf');await page.waitForFunction(()=>document.querySelector('#tafStatus').textContent.includes('EDDM: 1'));assert.ok(await page.evaluate(()=>projectFile().tafs.length===1));assert.ok(await page.evaluate(()=>projectFile().audit.some(a=>a.kind==='TAF'&&a.raw&&a.sha256)));
- await page.evaluate(()=>localStorage.removeItem('altitude:aero:v1:last'));await page.fill('#flightNumber','TST123');await page.fill('#flightDate',date);await page.click('#reconstruct');await page.waitForFunction(()=>document.querySelector('#flightLookupStatus').textContent.includes('Nessun candidato'));assert.equal(await page.inputValue('#destination'),'');assert.match(await page.textContent('#flightSummary'),/identità commerciale non confermata/);
+ const beforeUnknown=counts.query;await page.evaluate(()=>localStorage.removeItem('altitude:aero:v1:last'));await page.fill('#flightNumber','ZZ123');await page.fill('#flightDate',date);await page.click('#reconstruct');await page.waitForFunction(()=>document.querySelector('#flightLookupStatus').textContent.includes('non indicizzata'));assert.equal(counts.query,beforeUnknown,'no callsign inference request');assert.equal(await page.inputValue('#destination'),'');assert.match(await page.textContent('#flightSummary'),/identità commerciale non confermata/);
  await page.evaluate(()=>localStorage.removeItem('altitude:aero:v1:last'));await page.click('#checkAeroCoverage');await page.waitForFunction(()=>document.querySelector('#aeroCoverage').textContent.includes('2025-06-16'));const beforeRange=counts.query;
- await page.fill('#archiveDate','2021-11-18');await page.click('#searchAero');await page.waitForFunction(()=>document.querySelector('#aeroStatus').textContent.includes('fuori dall’intervallo'));assert.equal(counts.query,beforeRange);assert.ok(await page.evaluate(()=>projectFile().audit.some(a=>a.kind==='Copertura archivio'&&a.raw)));
+ await page.evaluate(()=>{document.querySelector('#advancedAero').open=true});await page.fill('#hex','abcdef');await page.fill('#archiveDate','2021-11-18');await page.click('#searchAero');await page.waitForFunction(()=>document.querySelector('#aeroStatus').textContent.includes('fuori dall’intervallo'));assert.equal(counts.query,beforeRange);assert.ok(await page.evaluate(()=>projectFile().audit.some(a=>a.kind==='Copertura archivio'&&a.raw)));
+ // The exact historical index uses HEX even though the callsign is unrelated.
+ await page.evaluate(()=>localStorage.removeItem('altitude:aero:v1:last'));
+ await page.fill('#flightNumber','EN1234');await page.fill('#flightDate',date);await page.click('#reconstruct');
+ await page.waitForFunction(()=>document.querySelector('#flightLookupStatus').textContent.includes('Traccia importata; sequenza satellite'),{},{timeout:25000});
+ assert.equal(await page.inputValue('#hex'),'abcdef');assert.equal(await page.inputValue('#destination'),'LIRQ');
+ assert.match(await page.textContent('#flightSummary'),/TEST01/);
+ assert.ok(await page.evaluate(()=>projectFile().audit.some(a=>a.kind==='Correlazione storica'&&a.parameters.observedHex==='abcdef')));
+ assert.ok(await page.evaluate(()=>projectFile().audit.some(a=>a.kind==='Record storico indicizzato'&&a.sha256)));
  assert.deepEqual(errors,[]);console.log('Browser integration passed',counts);
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

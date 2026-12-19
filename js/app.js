@@ -181,8 +181,8 @@ $('preset').onchange=()=>{if($('preset').value!=='custom'){$('wmsLayer').value=$
 $('addWeather').onclick=async()=>{try{let f=$('weatherFile').files[0],t=C.time($('weatherTime').value),b=$('weatherBounds').value.split(',').map(Number),source=$('weatherSource').value.trim();if(!f||t===null||b.length!==4||!b.every(Number.isFinite)||b[0]>=b[2]||b[1]>=b[3]||b[0]<-180||b[2]>180||b[1]<-85||b[3]>85||!source)throw Error('Compilare immagine, UTC, estensione valida e fonte.');if($('weatherProjection').value!=='3857')throw Error('Prima riproiettare l’immagine in EPSG:3857 (es. QGIS).');let data=await new Promise((ok,no)=>{let r=new FileReader();r.onload=()=>ok(r.result);r.onerror=no;r.readAsDataURL(f)});activeSeries=null;$('wmsEnabled').checked=true;frames.push({id:Date.now(),t,bounds:b,source,data,acquired:new Date().toISOString(),hash:await hash(await f.arrayBuffer())});listWeather();refresh();status('Frame aggiunto.')}catch(e){status(e.message,true)}};
 $('metarInput').onchange=async e=>{try{let f=e.target.files[0];if(!f)return;let rows=C.csvRows((await f.text()).split('\n').filter(l=>!l.startsWith('#')).join('\n'));let m=rows.map(r=>({station:r.station||r.icao||'',t:C.time(r.valid||r.timestamp||r.time),raw:r.metar||r.raw||r.raw_text||'',source:f.name})).filter(r=>r.station&&r.t!==null&&r.raw);if(!m.length)throw Error('CSV METAR non riconosciuto (station, valid, metar)');metars.push(...m);refresh();status(`${m.length} bollettini importati.`)}catch(e){status(e.message,true)}e.target.value=''};
 $('openAdsbTrace').onclick=()=>{const h=$('hex').value.trim().toLowerCase(),d=$('archiveDate').value;if(!/^[a-f0-9]{6}$/.test(h)||!/^\d{4}-\d{2}-\d{2}$/.test(d)||!Number.isFinite(Date.parse(d+'T00:00:00Z'))){status('Inserire ICAO hex e giorno UTC validi.',true);return}const url=new URL('https://globe.adsbexchange.com/');url.searchParams.set('icao',h);url.searchParams.set('showTrace',d);window.open(url.href,'_blank','noopener,noreferrer');status('Storico aperto sul fornitore: disponibilità del tracciato da verificare. Nessuna traccia acquisita.')};
-let aeroClient=null,aeroFlights=[],aeroKey=null,aeroEpoch=0;
-function clearAero(){aeroEpoch++;aeroFlights=[];aeroKey=null;$('aeroResults').replaceChildren(new Option('—',''));$('aeroResults').disabled=true;$('aeroCandidate').hidden=true;$('loadAero').disabled=true;$('aeroStatus').textContent='Nessuna ricerca avviata.';}
+let aeroClient=null,aeroFlights=[],aeroKey=null,aeroEpoch=0,aeroTruncated=false;
+function clearAero(){aeroEpoch++;aeroFlights=[];aeroKey=null;aeroTruncated=false;$('aeroResults').replaceChildren(new Option('—',''));$('aeroResults').disabled=true;$('aeroCandidate').hidden=true;$('loadAero').disabled=true;$('aeroStatus').textContent='Nessuna ricerca avviata.';}
 function searchKey(){return [$('archiveDate').value,$('hex').value.trim().toLowerCase(),$('callsign').value.trim().toUpperCase(),$('registration').value.trim().toUpperCase()].join('|')}
 function candidateLabel(f){return `${f.callsign||'nominativo n/d'} · ${format(C.time(f.start_ts))} · ${f.start_airport_ident||'?'} → ${f.end_airport_ident||'?'}`}
 function aeroSelection(){let f=aeroFlights.find(x=>x.flight_id===$('aeroResults').value);$('loadAero').disabled=!f;$('aeroCandidate').hidden=!f;if(f)$('aeroCandidate').textContent=`${f.registration||'Registrazione n/d'} · ICAO ${f.icao24} · fine osservazioni ${format(C.time(f.end_ts))} · arrivo associato: ${f.end_airport_ident||'non identificato'} · ${f.point_count??'?'} punti. Non è una verifica della destinazione prevista.`;}
@@ -211,7 +211,7 @@ $('searchAero').onclick=async()=>{
   const r=await getAero().search(q);
   if(id===aeroEpoch&&key===searchKey())await recordEvidence({provider:'adsb.aero / adsb.lol',kind:'Ricerca ADS-B',url:'https://adsb.aero/api/v1/query',method:'POST',parameters:q.body,raw:r.raw,receivedAt:new Date(r.at).toISOString(),cached:r.cached,details:r.data.flights.length+' candidati; associazioni non equivalenti a un piano di volo'});
   if(id!==aeroEpoch||key!==searchKey()||demo)return;
-  aeroFlights=r.data.flights;aeroKey=key;
+  aeroFlights=r.data.flights;aeroKey=key;aeroTruncated=r.data.possiblyTruncated;
   const sel=$('aeroResults');sel.replaceChildren(new Option('Seleziona un volo',''));
   for(const f of aeroFlights)sel.add(new Option(candidateLabel(f),f.flight_id));
   sel.disabled=!aeroFlights.length;
@@ -227,52 +227,79 @@ $('loadAero').onclick=async()=>{
   info.textContent='Verifica cache / acquisizione della traccia scelta…';
   const r=await getAero().detail(selected);
   if(id!==aeroEpoch||key!==searchKey()||demo)return;
-  const t=r.data,h=await hash(new TextEncoder().encode(r.raw));
+  const t=r.data,h=await hash(new TextEncoder().encode(r.raw)),candidate=aeroFlights.find(f=>f.flight_id===selected);
+  if(!candidate||!AltitudeIdentity.validHex(t.icao24)||String(t.icao24).toLowerCase()!==String(candidate.icao24).toLowerCase()||candidate.registration&&t.registration&&AltitudeIdentity.registration(candidate.registration)!==AltitudeIdentity.registration(t.registration)||candidate.start_airport_ident&&t.observedOrigin&&candidate.start_airport_ident!==t.observedOrigin)throw Error('Dettaglio ADS-B incoerente con il candidato: traccia non importata.');
   if(id!==aeroEpoch||key!==searchKey()||demo)return;
   tracks.push({...t,color:colors[tracks.length%colors.length],active:true,acquired:new Date(r.at).toISOString(),hash:h});
   await recordEvidence({provider:'adsb.aero / adsb.lol',kind:'Tracciato ADS-B',url:t.sourceUrl,raw:r.raw,receivedAt:new Date(r.at).toISOString(),cached:r.cached,details:t.points.length+' campioni normalizzati; ODbL 1.0; arrivo associato dal fornitore, non prova di atterraggio'});
   setRange(true);listTracks();fit();refresh();
   info.textContent=(r.cached?'Cache locale':'Risposta adsb.aero')+' · '+t.points.length+' punti · '+(t.observedArrival?'arrivo associato: '+t.observedArrival:'arrivo non identificato')+'. Non viene dedotto l’atterraggio.';
   status('Traccia storica importata. Metadati dichiarati conservati; verificare il riscontro ADS-B.');
-  if($('aircraftSource').value.startsWith('Ipotesi di ricerca:')){const a=t.points[0]?.t,z=t.points.at(-1)?.t;if(Number.isFinite(a)&&Number.isFinite(z)&&z>a&&z-a<47*3600000){weatherBoundsOverride=[a-10*60000,z+20*60000];$('weatherFrom').value=iso(weatherBoundsOverride[0]).slice(0,16);$('weatherTo').value=iso(weatherBoundsOverride[1]).slice(0,16);setRange(true);refresh()}$('flightLookupStatus').textContent='Traccia del candidato acquisita: identificazione commerciale e destinazione prevista NON confermate. Meteo in acquisizione.';await Promise.all([acquireSatellite(),(async()=>{if(weatherStations().length){await $('fetchMetar').onclick();if(id===aeroEpoch)await $('fetchTaf').onclick()}})()]);}
+
  }catch(e){if(id===aeroEpoch){info.textContent=e.message;status(e.message,true);await recordEvidence({provider:'adsb.aero / adsb.lol',kind:'Tracciato ADS-B',url:AltitudeAero.detailPath(selected),outcome:'non acquisito',details:e.message})}}finally{$('searchAero').disabled=false;if(id===aeroEpoch){$('aeroResults').disabled=!aeroFlights.length;aeroSelection()}}
 };
 function renderFlightSummary(){
  const el=$('flightSummary'),c=getCase();el.replaceChildren();
  if(!c.flightNumber&&!c.origin&&!c.destination){el.textContent='Nessun volo selezionato';return}
- el.append(elem('strong',(c.flightNumber||'Volo')+' · '+(c.flightDate||c.archiveDate||'data n/d')), elem('small',c.aircraftSource?.startsWith('Ipotesi di ricerca:')?'RICERCA ADS-B · identità commerciale non confermata':c.routeSource==='Destinazione programmata non verificata'?'Identificazione in corso · identità commerciale non confermata':''),elem('div',(c.origin||'?')+' → '+(c.destination||'?')+' · prevista'),elem('div','Arrivo riportato: '+(c.alternate||'non identificato')),elem('small','Aeromobile: '+(c.registration||'non identificato')+' · '+(c.callsign||'callsign n/d')));
+ el.append(elem('strong',(c.flightNumber||'Volo')+' · '+(c.flightDate||c.archiveDate||'data n/d')), elem('small',c.aircraftSource?.startsWith('Ipotesi di ricerca:')?'RICERCA ADS-B · identità commerciale non confermata':c.routeSource==='Destinazione programmata non verificata'?'Identificazione in corso · identità commerciale non confermata':''),elem('div',(c.origin||'?')+' → '+(c.destination||'?')+' · prevista'),elem('div','Arrivo riportato: '+(c.alternate||'non identificato')),elem('small','Arrivo associato ADS-B: '+(tracks.find(t=>t.active&&t.icao24===c.hex)?.observedArrival||'n/d')+' (non prova di atterraggio)'),elem('small','Aeromobile: '+(c.registration||'non identificato')+' · HEX '+(c.hex||'n/d')+' · Callsign osservato: '+(tracks.find(t=>t.active&&t.icao24===c.hex)?.observedCallsign||'n/d')));
 }
-let lookupLast=0,lookupBlocked=0;
+function lookupCurrent(q,epoch){return epoch===auditEpoch&&!demo&&$('flightNumber').value===q.number&&$('flightDate').value===q.day}
+async function resolveAircraft(q,epoch,meta){
+ const info=$('flightLookupStatus');
+ if(meta.cancelled){info.textContent+=' Fonte: volo cancellato; nessuna ricerca ADS-B automatica.';return}
+ if(!AltitudeIdentity.validHex(meta.hex)&&!AltitudeIdentity.validReg(meta.registration)){info.textContent+=' Aeromobile effettivo non identificato: nessuna ricerca per callsign ipotetico.';return}
+ if(!meta.departureUTC||!meta.origin){info.textContent+=' Decollo UTC o origine assenti: verifica manuale necessaria.';return}
+ $('advancedAero').open=true;await $('searchAero').onclick();
+ if(!lookupCurrent(q,epoch))return;
+ const f=AltitudeIdentity.select(aeroFlights,meta,aeroTruncated);
+ if(!f){info.textContent+=' Nessuna corrispondenza univoca per aeromobile, origine e orario (±10 min); verifica i candidati. '+$('aeroStatus').textContent;return}
+ $('aeroResults').value=f.flight_id;aeroSelection();
+ const key=searchKey(),aeroId=aeroEpoch,selected=f.flight_id;
+ info.textContent+=' Riscontro aeromobile/origine/orario; acquisizione dettaglio HEX '+f.icao24+' dopo la pausa prevista.';
+ await recordEvidence({provider:'Altitude',kind:'Correlazione storica',url:'https://adsb.aero/api/v1/query',parameters:{commercial:q.number,day:q.day,registration:meta.registration||null,hex:meta.hex||null,origin:meta.origin,departureUTC:meta.departureUTC,toleranceMinutes:10,matchedFlightId:selected,observedHex:f.icao24,observedCallsign:f.callsign||null},details:'Unico candidato compatibile nell’elenco non troncato; arrivo programmato NON usato come filtro. Non certifica la corrispondenza.'},epoch);
+ await new Promise(ok=>setTimeout(ok,10050));
+ if(!lookupCurrent(q,epoch)||key!==searchKey()||aeroId!==aeroEpoch||$('aeroResults').value!==selected)return;
+ await $('loadAero').onclick();if(!lookupCurrent(q,epoch)||aeroId!==aeroEpoch)return;
+ const imported=tracks.find(t=>t.flightId===selected);if(!imported){info.textContent+=' Dettaglio non acquisito.';return}
+ // The observed dated hex is preferred to any current registry mapping.
+ $('hex').value=imported.icao24;
+ if(!$('registration').value&&imported.registration)$('registration').value=imported.registration;
+ clearAero(); // the query key changed; preserve imported track, invalidate old candidate list
+ const a=imported.points[0]?.t,z=imported.points.at(-1)?.t;
+ if(Number.isFinite(a)&&Number.isFinite(z)&&z>a&&z-a<47*3600000){weatherBoundsOverride=[a-10*60000,z+20*60000];$('weatherFrom').value=iso(weatherBoundsOverride[0]).slice(0,16);$('weatherTo').value=iso(weatherBoundsOverride[1]).slice(0,16);setRange(true);refresh()}
+ info.textContent='Traccia importata; sequenza satellite con contesto prima/dopo i campioni. Callsign osservato: '+(imported.observedCallsign||'n/d')+' · HEX '+imported.icao24+'. Corrispondenza compatibile, non certificata.';
+ await Promise.all([acquireSatellite(),(async()=>{if(weatherStations().length){await $('fetchMetar').onclick();if(lookupCurrent(q,epoch))await $('fetchTaf').onclick()}})()]);
+}
+function applyIdentity(meta,source){
+ for(const name of ['origin','destination','alternate','registration','callsign','hex','departureUTC','landingUTC','notes'])$(name).value=meta[name]||'';
+ $('routeSource').value=source;$('aircraftSource').value=source;
+ $('archiveDate').value=meta.departureUTC?meta.departureUTC.slice(0,10):$('flightDate').value;
+ const dep=C.time(meta.departureUTC);if(Number.isFinite(dep)){weatherBoundsOverride=[dep-10*60000,dep+120*60000];$('weatherFrom').value=iso(weatherBoundsOverride[0]).slice(0,16);$('weatherTo').value=iso(weatherBoundsOverride[1]).slice(0,16)}
+ setRange(true);fit();refresh();
+}
 async function flightLookup(){
  const q=AltitudeFlightera.validate($('flightNumber').value,$('flightDate').value),info=$('flightLookupStatus'),button=$('reconstruct');
  if(Date.parse(q.day+'T00:00:00Z')>Date.now())throw Error('Data futura: ricerca storica non possibile.');
  if((tracks.length||frames.length||audit.length||metars.length||tafs.length)&&!reset())return;
- if(demo)reset(true);clearAero();const epoch=auditEpoch;button.disabled=true;
+ // invalidate pending lookups, even when no data have yet been loaded
+ if(demo)reset(true);clearAero();const epoch=++auditEpoch;button.disabled=true;
  $('flightNumber').value=q.number;$('flightDate').value=q.day;$('caseName').value=q.number+' · '+q.day;$('archiveDate').value=q.day;
  for(const field of ['origin','destination','alternate','registration','callsign','hex','aircraftSource','routeSource','departureUTC','landingUTC','notes'])$(field).value='';
  $('routeSource').value='Destinazione programmata non verificata';refresh();
- let aw=null;
  try{
-  let calls=[];if(/^[A-Z]{3}\d{1,4}[A-Z]?$/.test(q.number))calls=[q.number];else{
-   aw=AltitudeEvidence.airlineQuery(q.number);if(!aw)throw Error('Formato commerciale non supportato dalla ricerca automatica.');
-   info.textContent='Ricerca del codice ICAO della compagnia su Wikidata…';const prior=audit.find(a=>a.url===aw.url&&a.raw);
-   let raw,at,cached=false;
-   if(prior){raw=prior.raw;at=prior.receivedAt;cached=true}else{
-    const k='altitude:airline:'+q.number.slice(0,2);let entry;try{entry=JSON.parse(localStorage.getItem(k))}catch{};
-    if(entry&&Date.now()-entry.at<7*86400000&&typeof entry.raw==='string'){raw=entry.raw;at=new Date(entry.at).toISOString();cached=true}else{
-     if(Date.now()<lookupBlocked||Date.now()-lookupLast<10000)throw Error('Ricerca compagnia temporaneamente sospesa o troppo ravvicinata.');lookupLast=Date.now();
-     const res=await fetch(aw.url,{credentials:'omit',signal:AbortSignal.timeout(20000),headers:{Accept:'application/sparql-results+json'}});if([403,429].includes(res.status))lookupBlocked=AltitudeIEM.retryUntil(res.headers.get('Retry-After'),Date.now());if(!res.ok)throw Error('Wikidata HTTP '+res.status);raw=await res.text();if(raw.length>100000)throw Error('Risposta compagnia troppo grande.');at=new Date().toISOString();try{localStorage.setItem(k,JSON.stringify({raw,at:Date.now()}))}catch{}
-    }
-   }
-   if(epoch!==auditEpoch)return;calls=AltitudeEvidence.airlineCandidates(JSON.parse(raw),aw.suffix);await recordEvidence({provider:'Wikidata (CC0)',kind:'Ipotesi codice ICAO compagnia',url:aw.url,raw,receivedAt:at,cached,details:'Code mapping corrente; non verifica la compagnia operante nella data storica, il codeshare o il callsign effettivo. Candidati: '+calls.join(', ')},epoch);
+  info.textContent='Ricerca storica nell’indice per numero commerciale e data locale…';
+  const result=await AltitudeIdentity.lookup(q,airports,(...args)=>fetch(...args),document.baseURI);
+  if(!lookupCurrent(q,epoch))return;
+  for(const a of result.attempts)await recordEvidence({provider:'Indice statico Altitude',kind:'Identificazione storica: indice',url:a.url,raw:a.raw,receivedAt:a.at,outcome:a.outcome,details:a.details||'Indice di fonti indicizzate, non archivio universale.'},epoch);
+  if(!lookupCurrent(q,epoch))return;
+  if(result.rows.length!==1){
+   info.textContent=result.rows.length>1?'Più record storici per volo/data; non viene selezionato un aeromobile automaticamente.':result.state==='unindexed'?'Data/compagnia non indicizzata: identificazione storica non disponibile.':result.state==='not-found'?'Nessun record nell’indice consultato; non prova che il volo non sia avvenuto.':result.state==='unsupported'?'Formato numero commerciale non supportato dall’indice.':'Indice non acquisito o non valido.';
+   info.textContent+=' Nessun callsign dedotto. Puoi importare una fonte indipendente o recuperare il meteo per area/data.';$('lookupAssist').open=true;return;
   }
-  if(epoch!==auditEpoch)return;if(calls.length!==1)throw Error('Nessuna corrispondenza univoca compagnia ICAO ('+calls.join(', ')+'). Identificazione indipendente necessaria.');
-  $('callsign').value=calls[0];$('aircraftSource').value='Ipotesi di ricerca: '+calls[0]+'; non è il callsign verificato del volo commerciale';$('advancedAero').open=true;renderFlightSummary();info.textContent='Cerco '+calls[0]+' come ipotesi ADS-B nella giornata UTC, non nella data locale verificata…';
-  await $('searchAero').onclick();if(epoch!==auditEpoch||$('flightNumber').value!==q.number||$('flightDate').value!==q.day)return;
-  if(!aeroFlights.length)throw Error('Nessun candidato ADS-B identificato per questa giornata UTC. '+$('aeroStatus').textContent);
-  info.textContent=aeroFlights.length+' candidato/i ADS-B: il numero commerciale e la destinazione prevista non sono verificati. Seleziona dopo confronto con una fonte indipendente.';
-  if(aeroFlights.length===1){const selected=aeroFlights[0].flight_id,key=searchKey(),aeroId=aeroEpoch;$('aeroResults').value=selected;aeroSelection();info.textContent='Unico candidato ADS-B (NON confermato): carico la traccia come ipotesi e non come identificazione certa, rispettando la pausa tra richieste.';await new Promise(ok=>setTimeout(ok,10050));if(epoch!==auditEpoch||aeroId!==aeroEpoch||key!==searchKey()||$('aeroResults').value!==selected||$('flightNumber').value!==q.number||$('flightDate').value!==q.day)return;if(!tracks.some(t=>t.flightId===selected))await $('loadAero').onclick();}
- }catch(e){if(epoch===auditEpoch){info.textContent=e.message+' — è possibile integrare una fonte indipendente nei campi avanzati.';$('lookupAssist').open=true;if(aw&&!audit.some(a=>a.url===aw.url))await recordEvidence({provider:'Wikidata',kind:'Ricerca compagnia',url:aw.url,outcome:'non acquisito',details:e.message},epoch)}}finally{button.disabled=false}
+  const meta=result.rows[0],source=meta.source.publisher+' · '+meta.source.url+' · '+meta.source.recordId;
+  await recordEvidence({provider:meta.source.publisher,kind:'Record storico indicizzato',url:meta.source.url,raw:JSON.stringify(meta.source.originalRow||meta),receivedAt:meta.source.retrievedAt,parameters:{recordId:meta.source.recordId,flight:q.number,day:q.day,archiveSha256:meta.source.archiveSha256||null,originTimeZone:meta.source.originTimeZone||null,departureUTCMethod:meta.source.departureUTCMethod||null},details:'Estratto indicizzato da fonte dichiarata; SHA del testo normalizzato, non autenticazione della fonte.'},epoch);
+  if(!lookupCurrent(q,epoch))return;applyIdentity(meta,source);info.textContent='Record storico trovato: '+(meta.registration||meta.hex||'aeromobile non indicato')+'.';await resolveAircraft(q,epoch,meta);
+ }catch(e){if(lookupCurrent(q,epoch)){info.textContent=e.message;$('lookupAssist').open=true}}finally{button.disabled=false}
 }
 $('flightSearchForm').onsubmit=e=>{e.preventDefault();flightLookup().catch(err=>$('flightLookupStatus').textContent=err.message)};
 function copySource(){const v=$('flighteraUrl').value.trim();if(!v)return 'Flightera · testo fornito dall’utente';let u=new URL(v);if(u.protocol!=='https:'||!['flightera.net','www.flightera.net'].includes(u.hostname)||!/\/flight_details\//.test(u.pathname))throw Error('Inserire l’URL della scheda pubblica Flightera.');const q=AltitudeFlightera.validate($('flightNumber').value,$('flightDate').value);if(!u.pathname.endsWith('/'+q.day)||!u.pathname.toUpperCase().includes('/'+q.number+'/'))throw Error('URL non corrispondente al volo e alla data.');return u.href}
@@ -282,26 +309,11 @@ $('parseFlightera').onclick=async()=>{
   const q=AltitudeFlightera.validate($('flightNumber').value,$('flightDate').value),src=copySource(),parsed=AltitudeFlightera.parse($('flighteraText').value,q.number,q.day,airports);
   if(tracks.length||frames.length||metars.length){if(!reset())return}else{clearAero();cancelSatellite();weatherBoundsOverride=null;now=null;}
   $('flightNumber').value=q.number;$('flightDate').value=q.day;$('caseName').value=q.number+' · '+q.day;
-  for(const name of ['origin','destination','alternate','registration','callsign','departureUTC','landingUTC','notes'])$(name).value=parsed[name]||'';
-  $('routeSource').value=src;$('aircraftSource').value=src;await recordEvidence({provider:'Flightera (testo fornito dall’utente)',kind:'Metadati dichiarati',url:src,raw:$('flighteraText').value,details:'Testo copiato dall’utente; origine non autenticata automaticamente'});$('hex').value='';$('archiveDate').value=parsed.departureUTC?parsed.departureUTC.slice(0,10):q.day;
-  $('advancedAero').open=true;const dep=C.time(parsed.departureUTC);if(Number.isFinite(dep)){weatherBoundsOverride=[dep-10*60000,dep+120*60000];$('weatherFrom').value=iso(weatherBoundsOverride[0]).slice(0,16);$('weatherTo').value=iso(weatherBoundsOverride[1]).slice(0,16)}setRange(true);fit();refresh();
-  info.textContent='Metadati importati dalla scheda fornita. '+(parsed.departureUTC?'Orario UTC estratto.':'Orario UTC non confermato; data ADS-B provvisoria.');
-  if(!parsed.registration&&!parsed.callsign){info.textContent+=' Identificativo aeromobile mancante: verifica i dati avanzati.';return}
-  await $('searchAero').onclick();
-  if(demo)return;
-  const when=C.time(parsed.departureUTC),matches=aeroFlights.filter(f=>f.start_airport_ident===parsed.origin&&Number.isFinite(when)&&Math.abs(C.time(f.start_ts)-when)<=10*60000);
-  if(matches.length!==1){info.textContent+=' Seleziona un candidato ADS-B dopo aver verificato orari e identità.';return}
-  $('aeroResults').value=matches[0].flight_id;aeroSelection();
-  // Search and detail are bounded to one call each. Wait for the existing provider cooldown; never retry automatically.
-  const key=searchKey(),epoch=aeroEpoch,selected=matches[0].flight_id;
-  info.textContent+=' Candidato univoco per identificativo, origine e orario; acquisizione in corso dopo il limite di frequenza.';
-  await new Promise(ok=>setTimeout(ok,10050));if(key!==searchKey()||epoch!==aeroEpoch||$('aeroResults').value!==selected)return;
-  await $('loadAero').onclick();const imported=tracks.find(t=>t.flightId===selected);if(imported){
-   // Weather context outlasts an incomplete ADS-B trace; no extrapolated positions or inferred landing.
-   const a=imported.points[0]?.t,z=imported.points.at(-1)?.t;
-   if(Number.isFinite(a)&&Number.isFinite(z)&&z-a<47*3600000){weatherBoundsOverride=[a-10*60000,z+20*60000];$('weatherFrom').value=iso(weatherBoundsOverride[0]).slice(0,16);$('weatherTo').value=iso(weatherBoundsOverride[1]).slice(0,16);setRange(true);refresh()}
-   info.textContent='Traccia importata; sequenza satellite con contesto di 10 min prima e 20 min dopo i campioni. Gli orari meteo non sono orari di volo.';await Promise.all([acquireSatellite(),$('fetchMetar').onclick()])
-  }
+  const epoch=++auditEpoch;
+  await recordEvidence({provider:'Flightera (testo fornito dall’utente)',kind:'Metadati dichiarati',url:src,raw:$('flighteraText').value,details:'Testo copiato dall’utente; origine non autenticata automaticamente'},epoch);
+  if(!lookupCurrent(q,epoch))return;applyIdentity(parsed,src);
+  info.textContent='Metadati importati dalla scheda fornita. '+(parsed.departureUTC?'Orario UTC estratto.':'Orario UTC non confermato.');
+  await resolveAircraft(q,epoch,parsed);
  }catch(e){info.textContent=e.message;status(e.message,true)}finally{b.disabled=false}
 };
 let iemClient=null;

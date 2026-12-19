@@ -1,7 +1,7 @@
 /* Acquisition ledger: original decoded response text, not an attestation of origin. */
 (function(root){
  const api={
-  version:'0.5.0-dev',
+  version:'0.5.1-dev',
   entry({provider,kind,url,method='GET',parameters=null,outcome='received',receivedAt,recordedAt,raw=null,sha256=null,details='',cached=false}){
    return {provider,kind,url,method,parameters,outcome,receivedAt:receivedAt||null,recordedAt:recordedAt||new Date().toISOString(),raw,sha256,details,cached:!!cached};
   },

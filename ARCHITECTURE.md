@@ -12,7 +12,9 @@ Una ricostruzione storica richiede dati esterni: ADS-B, immagini satellitari e b
 | `js/adsb-aero.js` | accesso e normalizzazione ADS-B | client con fetcher/storage iniettati, test unitari |
 | `js/iem.js` | METAR/SPECI | client con fetcher/storage iniettati |
 | `js/weather.js` | pianificazione/richieste WMS, prodotti | logica geometrico-temporale separata |
-| `js/evidence.js` | provenienza, parsing TAF e ricerca codice compagnia | funzioni JavaScript riutilizzabili |
+| `js/evidence.js` | provenienza, parsing TAF | funzioni JavaScript riutilizzabili |
+| `js/identity.js` | ricerca indice storico, riscontro per aeromobile/origine/decollo UTC | fetch iniettato, test unitari |
+| `scripts/build_flight_index.py` | partizioni statiche da export autorizzati; adattatore BTS USA | batch opzionale, non runtime |
 | `js/flightera.js` | lettura locale di schede fornite dall'utente | nessuna connessione automatica a Flightera |
 | `js/app.js` + HTML/CSS | interfaccia, orchestrazione e mappa | oggi dipende dal DOM; da separare prima di un'integrazione nativa |
 | `data/` | geografia/aeroporti | snapshot locali, attribuzioni nel README |
@@ -22,7 +24,7 @@ Non sono richiesti servizi SaaS intermedi per aprire il programma. Integrazione 
 ## Copertura, identità e affidabilità
 
 - La scheda [adsb.aero](https://adsb.aero/api/docs) documenta un endpoint pubblico di copertura `/api/v1/data-range`. La verifica esplicita, registrata con URL, risposta e data UTC, mostra il periodo dichiarato dal singolo archivio; la cache vale 24 ore. Se il giorno è fuori range, non si invia una ricerca inutile a quel servizio. Questo non significa che il volo non esista o che altre fonti non lo abbiano.
-- Un numero commerciale non equivale necessariamente al nominativo ADS-B. La mappa dei codici IATA/ICAO è un indizio, non una conferma del volo. Non interpretare automaticamente una traccia come destinazione programmata.
+- Un numero commerciale non equivale necessariamente al nominativo ADS-B. La ricerca commerciale non trasforma più IATA in callsign. L’indice deve riportare l’aeromobile storico; selezione automatica solo con HEX o registrazione esatti, origine e decollo UTC compatibili, candidato univoco non troncato. Non interpretare automaticamente una traccia come destinazione programmata.
 - La copertura gratuita e integrale su tutti i giorni dal 2021 non è stata dimostrata; nessun limite globale arbitrario. Se il tracciato non è disponibile, consentire comunque l'analisi meteorologica indipendente per giorno e area.
 - Le fonti secondarie non sono equivalenti a certificati o bollettini originali. Evidenziare dati osservati, dichiarati, derivati, mancanti e incongruenti, senza inferire causalità.
 
@@ -43,3 +45,5 @@ Il progetto salvato può essere riaperto senza riscaricare i dati che incorpora,
 7. Adattatori testabili indipendentemente dal gestionale e interfaccia separabile.
 
 **Stato:** prototipo con dati meteo, ADS-B e documentazione; identificazione commerciale storica automatica ancora incompleta. Nessuna pretesa di attestazione ufficiale o prova autonoma della causa di un dirottamento.
+
+Il catalogo statico iniziale è vuoto. L’adattatore BTS è una prova limitata ai voli nazionali USA, non una soluzione per Air Dolomiti o altri voli europei. Senza una fonte autorizzata e indicizzata numero/data/aeromobile, non è possibile completare automaticamente il primo passaggio.
