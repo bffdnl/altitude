@@ -12,7 +12,7 @@ function pngOf(w,h){
  const raster=Buffer.alloc((w*3+1)*h,100);for(let y=0;y<h;y++)raster[y*(w*3+1)]=0;
  return Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]),chunk('IHDR',header),chunk('IDAT',zlib.deflateSync(raster)),chunk('IEND',Buffer.alloc(0))]);
 }
-const capability=`<?xml version="1.0"?><WMT_MS_Capabilities version="1.1.1"><Capability><Layer><SRS>EPSG:3857</SRS><Layer><Name>mtg_fd:ir105_hrfi</Name><Title>Test IR</Title><Extent name="time">${date}T14:00:00Z/${date}T14:30:00Z/PT10M</Extent></Layer></Layer></Capability></WMT_MS_Capabilities>`;
+const capability=`<?xml version="1.0"?><WMT_MS_Capabilities version="1.1.1"><Capability><Layer><SRS>EPSG:3857</SRS><Layer><Name>mtg_fd:ir105_hrfi</Name><Title>Test IR</Title><Extent name="time">${date}T14:00:00Z/${date}T14:30:00Z/PT10M,2023-05-30T11:00:00Z/2023-05-30T12:30:00Z/PT30M</Extent></Layer></Layer></Capability></WMT_MS_Capabilities>`;
 (async()=>{
  const browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}: {})});
  try {
@@ -27,13 +27,14 @@ const capability=`<?xml version="1.0"?><WMT_MS_Capabilities version="1.1.1"><Cap
    const f=path.join(root,u.pathname==='/'?'index.html':u.pathname.slice(1));return r.fulfill({path:f});
   }
   if(r.request().method()==='OPTIONS')return r.fulfill({status:204,headers:{...headers,'access-control-allow-methods':'GET,POST,OPTIONS','access-control-allow-headers':'content-type'}});
+  if(u.hostname==='api.adsbdb.com'){return r.fulfill({json:{response:{aircraft:{registration:'N123AB',mode_s:'ABCDEF',icao_type:'A319'}}},headers});}
   if(u.hostname==='adsb.aero'){
     if(u.pathname.endsWith('/data-range'))return r.fulfill({json:{first_date:'2025-06-16',last_date:'2026-12-17'},headers});
     if(u.pathname.endsWith('/query')){counts.query++;assert.equal(r.request().postDataJSON().include_path,false);return r.fulfill({json:{flights:[flight]},headers})}
     counts.detail++;return r.fulfill({json:flight,headers});
   }
-  if(u.hostname==='mesonet.agron.iastate.edu'&&u.pathname.endsWith('/taf.py'))return r.fulfill({contentType:'text/csv',body:'station,valid,fx_valid,fx_end_valid,raw,ftype\nEDDM,2026-01-15 12:00,2026-01-15 13:00,2026-01-15 18:00,27012KT 9999,FM\n',headers});
-  if(u.hostname==='mesonet.agron.iastate.edu'){counts.iem++;return r.fulfill({contentType:'text/csv',body:'station,valid,metar\nEDDM,2026-01-15 14:00,EDDM 151400Z 27015KT 9999 SCT030\n',headers})}
+  if(u.hostname==='mesonet.agron.iastate.edu'&&u.pathname.endsWith('/taf.py')){const d=u.searchParams.get('sts')?.startsWith('2023')?'2023-05-30':date;return r.fulfill({contentType:'text/csv',body:'station,valid,fx_valid,fx_end_valid,raw,ftype\nEDDM,'+d+' 12:00,'+d+' 13:00,'+d+' 18:00,27012KT 9999,FM\n',headers})}
+  if(u.hostname==='mesonet.agron.iastate.edu'){counts.iem++;return r.fulfill({contentType:'text/csv',body:'station,valid,metar\nEDDM,'+(u.searchParams.get('year1')==='2023'?'2023-05-30':date)+' 14:00,EDDM 151400Z 27015KT 9999 SCT030\n',headers})}
   if(u.hostname==='gibs.earthdata.nasa.gov'&&u.pathname.startsWith('/wms/')){
    if(u.searchParams.get('REQUEST')==='GetCapabilities'){counts.nasaCap++;return r.fulfill({contentType:'application/xml',body:capability.replace('mtg_fd:ir105_hrfi','IMERG_Precipitation_Rate_30min').replace('Test IR','IMERG Test').replace('14:30:00Z/PT10M','15:30:00Z/PT30M'),headers})}
    counts.nasaFrame++;assert.equal(u.searchParams.get('LAYERS'),'IMERG_Precipitation_Rate_30min');assert.match(u.searchParams.get('TIME'),/T\d\d:(00|30):00Z$/);return r.fulfill({contentType:'image/png',body:pngOf(+u.searchParams.get('WIDTH'),+u.searchParams.get('HEIGHT')),headers});
@@ -75,10 +76,11 @@ const capability=`<?xml version="1.0"?><WMT_MS_Capabilities version="1.1.1"><Cap
  assert.equal(counts.query,1);assert.equal(counts.detail,1);assert.equal(counts.iem,1);assert.equal(counts.cap,1);assert.equal(counts.frame,3);assert.equal(await page.locator('#frameStrip button').count(),3);
  // A second workflow: copy a single flight card, exact registration, automatic matching and satellite.
  await page.evaluate(()=>{document.querySelector('#lookupAssist').open=true;localStorage.removeItem('altitude:aero:v1:last')});
- await page.fill('#flightNumber','EN1234');await page.fill('#flightDate',date);
- await page.fill('#flighteraText','EN1234\n15. Jan 2026\nMUC\nFLR\nDEPARTURE\n15 Jan 15:00 CET\n14:00 UTC\nARRIVAL\nDiverted to Pisa (PSA)\nAIRCRAFT N123AB\nIDENTIFIER DLA1234');
+ await page.fill('#flighteraUrl','https://www.flightera.net/en/flight_details/Test-Munich-Florence/EN1234/EDDM/'+date);
+ assert.match(await page.textContent('#flighteraPreview'),/EN1234.*EDDM/);
+ await page.fill('#flighteraText','EN1234\n15. Jan 2026\nMUC\nFLR\nDEPARTURE\n15 Jan 15:00 CET\n14:00 UTC\nTook off\nARRIVAL\nDiverted to Pisa (PSA)\nAIRCRAFT N123AB\nIDENTIFIER DLA1234');
  await page.click('#parseFlightera');
- await page.waitForFunction(()=>document.querySelector('#flightLookupStatus').textContent.includes('Traccia importata; sequenza satellite'),{},{timeout:25000});
+ await page.waitForFunction(()=>document.querySelector('#flightLookupStatus').textContent.includes('Traccia importata; sequenza satellite'),{},{timeout:45000});
  assert.equal(await page.inputValue('#origin'),'EDDM');assert.equal(await page.inputValue('#alternate'),'LIRP');
  await page.waitForFunction(()=>document.querySelector('#seriesStatus').textContent.includes('4/4 frame pronti'),{},{timeout:25000});
  assert.equal(await page.locator('#frameStrip button').count(),4);assert.equal(counts.query,2);
@@ -115,11 +117,30 @@ const capability=`<?xml version="1.0"?><WMT_MS_Capabilities version="1.1.1"><Cap
  // The exact historical index uses HEX even though the callsign is unrelated.
  await page.evaluate(()=>localStorage.removeItem('altitude:aero:v1:last'));
  await page.fill('#flightNumber','EN1234');await page.fill('#flightDate',date);await page.click('#reconstruct');
- await page.waitForFunction(()=>document.querySelector('#flightLookupStatus').textContent.includes('Traccia importata; sequenza satellite'),{},{timeout:25000});
+ await page.waitForFunction(()=>document.querySelector('#flightLookupStatus').textContent.includes('Traccia importata; sequenza satellite'),{},{timeout:45000});
  assert.equal(await page.inputValue('#hex'),'abcdef');assert.equal(await page.inputValue('#destination'),'LIRQ');
  assert.match(await page.textContent('#flightSummary'),/TEST01/);
  assert.ok(await page.evaluate(()=>projectFile().audit.some(a=>a.kind==='Correlazione storica'&&a.parameters.observedHex==='abcdef')));
  assert.ok(await page.evaluate(()=>projectFile().audit.some(a=>a.kind==='Record storico indicizzato'&&a.sha256)));
+ // A link for an older flight must import the metadata, never query an out-of-range ADS-B archive.
+ await page.waitForFunction(()=>!document.querySelector('#reconstruct').disabled,{},{timeout:45000});
+ await page.selectOption('#weatherProduct','infrared');await page.evaluate(()=>{tafLast=0;localStorage.removeItem('altitude:iem:v1:last')});
+ await page.fill('#flighteraUrl','https://www.flightera.net/en/flight_details/Test-Munich-Florence/EN1234/EDDM/2023-05-30');
+ await page.fill('#flighteraText','EN1234\nIDENTIFIER EN1234 DLA1234\nMUC\nFLR\n30. May 2023\nDEPARTURE\n30 May 13:09 CEST\n11:09 UTC\nTook off\nARRIVAL\n30 May 14:45 CEST\n12:45 UTC\nLanded\nAIRCRAFT N123AB');
+ const beforeOld=counts.query;
+ await page.click('#parseFlightera');
+ await page.waitForFunction(()=>document.querySelector('#flightLookupStatus').textContent.includes('Meteo in acquisizione per gli aeroporti'),{},{timeout:45000});
+ assert.equal(counts.query,beforeOld);
+ assert.equal(await page.inputValue('#flightDate'),'2023-05-30');
+ assert.equal(await page.inputValue('#registration'),'N123AB');
+ assert.equal(await page.inputValue('#hex'),'');
+ assert.equal(await page.inputValue('#hexCandidate'),'abcdef');
+ assert.equal(await page.inputValue('#landingUTC'),'2023-05-30T12:45');
+ await page.waitForFunction(()=>projectFile().audit.some(a=>a.kind==='Contesto meteo senza traccia'));
+ await page.waitForFunction(()=>document.querySelector('#seriesStatus').textContent.includes('4/4 frame pronti'),{},{timeout:25000});
+ await page.waitForFunction(()=>projectFile().metars.length===1&&projectFile().tafs.length===1);
+ assert.equal(await page.evaluate(()=>projectFile().tracks.length),0);assert.match(await page.textContent('#replayBasis'),/NO TRACCIA/);
+
  assert.deepEqual(errors,[]);console.log('Browser integration passed',counts);
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

@@ -1,0 +1,25 @@
+name: Verify public registry integration
+on:
+  push:
+    branches: [altitude-v05-provenienza]
+    paths: ['.github/workflows/check-registry.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  registry:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: One documented public aircraft registration request
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --connect-timeout 10 --max-time 25 -H 'Origin: https://bffdnl.github.io' -D registry-headers.txt -o registry.json https://api.adsbdb.com/v0/aircraft/G-EUUU
+          python3 - <<'PY'
+          import json,re
+          headers=open('registry-headers.txt').read().lower()
+          assert any(x in headers for x in ('access-control-allow-origin: *','access-control-allow-origin: https://bffdnl.github.io')), 'Browser CORS not confirmed'
+          a=json.load(open('registry.json'))['response']['aircraft']
+          assert a['registration'].upper()=='G-EUUU' and re.fullmatch(r'[0-9a-fA-F]{6}',a['mode_s'])
+          print('Public registration response and GitHub Pages CORS checked; not a historical registry')
+          PY
