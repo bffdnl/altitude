@@ -7,19 +7,12 @@ permissions:
 jobs:
   range-probe:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-      - run: python3 scripts/probe_adsblol_range.py
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
       - run: npm install --no-save --no-package-lock playwright@1.58.2
       - run: npx playwright install chromium
-      - run: node scripts/probe_adsblol_cors.cjs
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: range-test-metadata
-          path: range-probe.json
-          retention-days: 3
+      - run: node scripts/probe_adsblol_cors_api.cjs
