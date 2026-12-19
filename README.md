@@ -1,6 +1,8 @@
-# Altitude · v0.5.2-dev (proposta)
+# Altitude · v0.5.2-dev (anteprima pubblica)
 
-**Stato: sviluppo, non certificato, non ancora pubblicato.** v0.5.2-dev mantiene il passaggio all'identificazione aircraft-first: ricerca esatta numero commerciale/data locale nell'indice statico, poi HEX storico se disponibile, altrimenti matricola e associazione ADS-B osservata. Nessun callsign sintetizzato da Wikidata. Solo un riscontro univoco non troncato con aeroporto di partenza e decollo entro ±10 minuti consente il download automatico della traccia. La destinazione prevista non è un vincolo. Una corrispondenza compatibile non certifica identità o causa. Se l'indice non copre il volo, Altitude si ferma senza inventare dati. L’indice contiene un campione reale di 208 record BTS del vettore HA del 15/01/2023, soli voli nazionali USA. Nessuna fonte globale ed europea autorizzata per matricola storica è stata verificata. La copertura ADS-B osservata il 18/12/2026 è 16/06/2025–17/12/2026.
+**Stato: versione di sviluppo per prova pubblica, non certificata.** v0.5.2-dev mantiene il passaggio all'identificazione aircraft-first: ricerca esatta numero commerciale/data locale nell'indice statico, poi HEX storico se disponibile, altrimenti matricola e associazione ADS-B osservata. Nessun callsign sintetizzato da Wikidata. Solo un riscontro univoco non troncato con aeroporto di partenza e decollo entro ±10 minuti consente il download automatico della traccia. La destinazione prevista non è un vincolo. Una corrispondenza compatibile non certifica identità o causa. Se l'indice non copre il volo, Altitude propone l'importazione manuale senza inventare dati. L’indice contiene un campione reale di 208 record BTS del vettore HA del 15/01/2023, soli voli nazionali USA. Nessuna fonte globale ed europea autorizzata per matricola storica è stata verificata. La copertura ADS-B osservata il 18/12/2026 è 16/06/2025–17/12/2026.
+
+Per iniziare: [importazione manuale da link Flightera](#importazione-manuale-da-link-flightera-v052-dev).
 
 ## Architettura e integrazione
 
@@ -18,9 +20,9 @@ Vedi [ARCHITECTURE.md](ARCHITECTURE.md): nessun middleware obbligatorio, codice 
 
 # Altitude · Flight Weather Forensics
 
-**Versione 0.4.2 – prototipo funzionale, non operativo.** Interfaccia italiana, UTC, cartografia Web Mercator. Nessun server applicativo, nessuna chiave API richiesta; file elaborati localmente nel browser.
+**Documentazione delle versioni precedenti (0.4.2 e successive).** Interfaccia italiana, UTC, cartografia Web Mercator. Nessun server applicativo, nessuna chiave API richiesta; file elaborati localmente nel browser.
 
-## Flusso v0.4: volo e meteo
+## Flusso precedente v0.4: volo e meteo
 
 1. Inserire numero di volo e data locale di partenza. **Cerca volo** apre una ricerca puntuale delle schede Flightera.
 2. Aprire sul sito la scheda inglese del giorno, attendere il caricamento normale e incollare il testo visibile in Altitude (URL facoltativo). Il parser locale verifica volo/data e prova a riconoscere aeroporti, dirottamento riportato, registrazione, callsign e orario UTC se esplicitamente riconoscibile. Se non riesce, usare i campi avanzati. Nessuno scraping né richiesta di rete a Flightera: il caricamento diretto non espone CORS e può richiedere verifica del sito. La ricerca da due soli campi non è ancora completamente automatica.
@@ -99,7 +101,7 @@ Il browser legge esclusivamente `data/flight-index/manifest.json` e, se presente
 - Fonte pilota: US DOT/BTS [Marketing Carrier On-Time Performance](https://transtats.bts.gov/Fields.asp?gnoyr_VQ=FGK) da gennaio 2018, soli voli nazionali statunitensi dei vettori riportanti. Il workflow **Build bounded historic flight index (US BTS)** (primo collaudo sul ramo draft e successive esecuzioni manuali) produce un artefatto per un giorno/vettore, non pubblica dati in automatico. Una singola richiesta ZIP mensile, niente chiavi, scraping o retry. Controllare i record e le condizioni di riutilizzo prima di incorporare la partizione e aggiornare il manifest (preservare le partizioni precedenti). L'artefatto non costituisce un archivio universale. Primo collaudo live riuscito: [run 50423906373](https://github.com/bffdnl/altitude/actions/runs/50423906373). Campione verificato e incorporato nel ramo draft: HA1, 15/01/2023, N380HA, KLAX → PHNL, decollo UTC 15:19 derivato e verificato rispetto a WheelsOff locale. Non è stato acquisito un tracciato ADS-B per quel giorno. Nessuna pubblicazione automatica.
 - L'adattatore BTS usa il numero marketing effettivamente riportato, la matricola, gli aeroporti programmati e l'orario WheelsOff. Converte il decollo da orario schedulato + ritardo + taxi-out solo se il fuso IANA dell'origine è presente nella piccola tabella di hub USA e l'ora locale risultante è compatibile con WheelsOff. Se manca il fuso, il dato è ambiguo o il riscontro fallisce, niente UTC o correlazione automatica. Fonte e hash dell'archivio riportati. Un dirottamento BTS può avere più scali, quindi il primo scalo riportato non viene trattato come destinazione finale.
 - OPDI EUROCONTROL (da 2022) contiene callsign e ICAO24 del traffico osservato, non il numero commerciale verificato. ADRR richiede autorizzazione di accesso per R&D; nessun export di quei dati è stato incorporato. Non è ancora noto un archivio europeo gratuito e riutilizzabile per numero/data/matricola. Non viene tentato accesso automatizzato a Flightera.
-- Test: `node tests/identity.test.js`, `python3 tests/index_builder_test.py` (fixture sintetiche). Il test browser usa solo fixture simulate, non prova una ricerca storica reale. Il ramo non modifica GitHub Pages fino al merge.
+- Test: `node tests/identity.test.js`, `python3 tests/index_builder_test.py` (fixture sintetiche). Il test browser usa solo fixture simulate, non prova una ricerca storica reale. GitHub Pages pubblica il ramo main.
 
 ### Importazione manuale da link Flightera (v0.5.2-dev)
 
