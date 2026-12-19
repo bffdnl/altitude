@@ -82,6 +82,7 @@ const capability=`<?xml version="1.0"?><WMT_MS_Capabilities version="1.1.1"><Cap
  assert.equal(await page.inputValue('#origin'),'EDDM');assert.equal(await page.inputValue('#alternate'),'LIRP');
  await page.waitForFunction(()=>document.querySelector('#seriesStatus').textContent.includes('4/4 frame pronti'),{},{timeout:25000});
  assert.equal(await page.locator('#frameStrip button').count(),4);assert.equal(counts.query,2);
+ await page.waitForFunction(()=>projectFile().tafs.length===1);assert.ok(await page.evaluate(()=>projectFile().audit.some(a=>a.kind==='TAF'&&a.raw&&a.sha256)));
  // A project with nine historical frames must show all thumbnails, including those after 15:00, even on a narrow desktop.
  const nine=JSON.parse(JSON.stringify(exported));nine.case.landingUTC=date+'T15:39';nine.now=start+80*60000;nine.frames=Array.from({length:9},(_,i)=>({...nine.frames[0],id:'nine-'+i,t:start+(10+i*10)*60000,hold:601000}));
  const oldFrames=counts.frame;await page.setViewportSize({width:970,height:900});
@@ -106,6 +107,7 @@ const capability=`<?xml version="1.0"?><WMT_MS_Capabilities version="1.1.1"><Cap
  assert.equal(await page.locator('#frameStrip button').count(),9);assert.equal(await page.textContent('#clock'),oldClock);
  await page.selectOption('#weatherProduct','nasa-imerg');
  assert.equal(await page.locator('#frameStrip button').count(),4);assert.equal(counts.nasaFrame,4);
+ await page.evaluate(()=>{tafLast=0}); // simulate elapsed TAF rate limit after the auto acquisition
  await page.click('#fetchTaf');await page.waitForFunction(()=>document.querySelector('#tafStatus').textContent.includes('EDDM: 1'));assert.ok(await page.evaluate(()=>projectFile().tafs.length===1));assert.ok(await page.evaluate(()=>projectFile().audit.some(a=>a.kind==='TAF'&&a.raw&&a.sha256)));
  const beforeUnknown=counts.query;await page.evaluate(()=>localStorage.removeItem('altitude:aero:v1:last'));await page.fill('#flightNumber','ZZ123');await page.fill('#flightDate',date);await page.click('#reconstruct');await page.waitForFunction(()=>document.querySelector('#flightLookupStatus').textContent.includes('non indicizzata'));assert.equal(counts.query,beforeUnknown,'no callsign inference request');assert.equal(await page.inputValue('#destination'),'');assert.match(await page.textContent('#flightSummary'),/identità commerciale non confermata/);
  await page.evaluate(()=>localStorage.removeItem('altitude:aero:v1:last'));await page.click('#checkAeroCoverage');await page.waitForFunction(()=>document.querySelector('#aeroCoverage').textContent.includes('2025-06-16'));const beforeRange=counts.query;
