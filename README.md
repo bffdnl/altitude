@@ -2,6 +2,10 @@
 
 **Stato: sviluppo, non certificato, non ancora pubblicato.** Questa iterazione introduce un primo percorso di ricerca automatico per numero e data: codice compagnia IATA → possibili ICAO via Wikidata (CC0; mapping corrente, non prova del callsign storico), quindi ricerca esatta su adsb.aero per il giorno UTC. Se c'è un candidato unico, Altitude ne acquisisce la traccia come ipotesi dopo la pausa prescritta, ma non la conferma; l'utente deve verificare identità e orari. Se più candidati, richiede una scelta motivata. La destinazione programmata NON viene dedotta dai dati ADS-B. Selezionando il candidato si avvia la traccia e, dove possibile, l'acquisizione dei prodotti meteo, METAR e TAF. Il giorno UTC è provvisorio rispetto alla data locale di partenza. La profondità di adsb.aero osservata il 18/12/2026 è 16/06/2025–17/12/2026. Non sostituisce un vero servizio storico numero/data; occorrono ulteriori sorgenti autorizzate per gli anni precedenti.
 
+## Architettura e integrazione
+
+Vedi [ARCHITECTURE.md](ARCHITECTURE.md): nessun middleware obbligatorio, codice portabile e fonti dirette. La verifica esplicita della copertura ADS-B conserva il range pubblicato e usa una cache di 24 ore; un giorno fuori range non comporta una ricerca superflua sullo stesso archivio.
+
 ## Provenienza e riproducibilità
 
 - Registro delle richieste ADS-B (query e dettaglio, inclusi insuccessi), mappatura Wikidata, testo Flightera fornito dall'utente, METAR/SPECI IEM, TAF e selezioni WMS. Il registro conserva URL, parametri dove applicabili, esito, UTC di acquisizione quando disponibile, cache, testo della risposta acquisita e SHA-256 del testo ri-serializzato UTF-8. Non è un hash del trasferimento HTTP compresso, né una marca temporale o certificazione.

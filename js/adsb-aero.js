@@ -17,6 +17,11 @@ function factory(C){
   if(!Array.isArray(data?.flights))throw Error('Risposta elenco voli non riconosciuta.');
   return data.flights.filter(f=>{let start=C.time(f.start_ts);return typeof f.flight_id==='string'&&start!==null&&start>=q.start&&start<q.end&&(q.hex?String(f.icao24).toLowerCase()===q.hex:q.registration?String(f.registration||'').replace(/-/g,'').trim().toUpperCase()===q.registration.replace(/-/g,''):String(f.callsign).trim().toUpperCase()===q.callsign)}).sort((a,b)=>C.time(a.start_ts)-C.time(b.start_ts));
  }
+ function normalizeCoverage(data){
+  const valid=d=>typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d+'T00:00:00Z'))&&new Date(Date.parse(d+'T00:00:00Z')).toISOString().slice(0,10)===d;
+  if(!valid(data?.first_date)||!valid(data?.last_date)||data.first_date>data.last_date)throw Error('Intervallo storico ADS-B non riconosciuto.');
+  return {first_date:data.first_date,last_date:data.last_date};
+ }
  function detailPath(id){
   if(typeof id!=='string'||!/^[a-f0-9]{6}:\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/i.test(id))throw Error('Identificativo volo non valido.');
   return base+'/flights/'+encodeURIComponent(id);
@@ -50,7 +55,7 @@ function factory(C){
   async function load(key,url,body,validate){
    if(pending)throw Error('Richiesta ADS-B già in corso.');
    const now=clock(),cached=get('cache:'+key);
-   if(cached&&typeof cached.raw==='string'&&Number.isFinite(cached.at)&&now-cached.at<(key.startsWith('query:')?dayms:30*dayms)){
+   if(cached&&typeof cached.raw==='string'&&Number.isFinite(cached.at)&&now-cached.at<(key==='range'||key.startsWith('query:')?dayms:30*dayms)){
     try{return {data:validate(JSON.parse(cached.raw)),raw:cached.raw,at:cached.at,cached:true}}catch{}
    }
    if((get('blocked')||0)>now)throw Error('Acquisizione ADS-B sospesa fino al '+new Date(get('blocked')).toISOString()+'.');
@@ -69,9 +74,11 @@ function factory(C){
     return {data,raw,at,cached:false};
    }finally{pending=false}
   }
-  return {search:q=>load(q.key,base+'/query',q.body,d=>({flights:candidates(d,q),possiblyTruncated:d.flights.length>=q.body.limit})),detail:id=>load('detail:'+id,detailPath(id),null,d=>{if(d.flight_id!==id)throw Error('Identificativo restituito diverso da quello richiesto.');return normalize(d)})}
+  function cachedCoverage(){const cached=get('cache:range');if(!cached||typeof cached.raw!=='string'||!Number.isFinite(cached.at)||clock()-cached.at>=dayms)return null;try{return {data:normalizeCoverage(JSON.parse(cached.raw)),raw:cached.raw,at:cached.at,cached:true}}catch{return null}}
+  async function search(q){const range=cachedCoverage()?.data,day=new Date(q.start).toISOString().slice(0,10);if(range&&(day<range.first_date||day>range.last_date))throw Error('Giornata fuori dall’intervallo dichiarato di adsb.aero ('+range.first_date+' – '+range.last_date+'). Non interrogato; questo non esclude altri archivi.');return load(q.key,base+'/query',q.body,d=>({flights:candidates(d,q),possiblyTruncated:d.flights.length>=q.body.limit}))}
+  return {coverage:()=>load('range',base+'/data-range',null,normalizeCoverage),cachedCoverage,search,detail:id=>load('detail:'+id,detailPath(id),null,d=>{if(d.flight_id!==id)throw Error('Identificativo restituito diverso da quello richiesto.');return normalize(d)})}
  }
- return {query,candidates,detailPath,normalize,client,license};
+ return {query,candidates,detailPath,normalize,normalizeCoverage,client,license};
 }
 if(typeof module==='object'&&module.exports)module.exports=factory(require('./core.js'));else root.AltitudeAero=factory(root.AltitudeCore);
 })(globalThis);

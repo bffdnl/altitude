@@ -190,12 +190,24 @@ $('aeroResults').onchange=aeroSelection;
 for(const k of ['archiveDate','hex','callsign','registration'])$(k).addEventListener('change',clearAero);
 function weatherStations(){return [...new Set([$('origin').value,$('destination').value,$('alternate').value,...tracks.flatMap(t=>[t.observedOrigin,t.observedArrival])].filter(Boolean).map(s=>s.trim().toUpperCase()))].slice(0,3)}
 function getAero(){return aeroClient||(aeroClient=AltitudeAero.client({storage:window.localStorage,fetcher:(...args)=>fetch(...args)}))}
+$('checkAeroCoverage').onclick=async()=>{
+ const b=$('checkAeroCoverage'),info=$('aeroCoverage'),epoch=auditEpoch;b.disabled=true;
+ try{const r=await getAero().coverage();if(epoch!==auditEpoch)return;
+  info.textContent='adsb.aero: '+r.data.first_date+' – '+r.data.last_date+' UTC · '+(r.cached?'cache locale':'archivio interrogato')+' · non garantisce il singolo volo.';
+  await recordEvidence({provider:'adsb.aero',kind:'Copertura archivio',url:'https://adsb.aero/api/v1/data-range',raw:r.raw,cached:r.cached,receivedAt:new Date(r.at).toISOString(),details:'Intervallo pubblicato; non prova la copertura di ogni volo'},epoch);
+ }catch(e){if(epoch===auditEpoch){info.textContent=e.message;await recordEvidence({provider:'adsb.aero',kind:'Copertura archivio',url:'https://adsb.aero/api/v1/data-range',outcome:'non acquisito',details:e.message},epoch)}}finally{b.disabled=false}
+};
 $('searchAero').onclick=async()=>{
  clearAero();const id=aeroEpoch,key=searchKey(),button=$('searchAero');button.disabled=true;
  try{
   if(demo)throw Error('Svuotare il caso sintetico prima di cercare voli reali.');
   const q=AltitudeAero.query($('archiveDate').value,$('hex').value,$('callsign').value,$('registration').value);
   $('aeroStatus').textContent='Verifica cache / ricerca ADS-B…';
+  const cachedRange=getAero().cachedCoverage();
+  if(cachedRange&&!audit.some(a=>a.kind==='Copertura archivio'&&a.raw===cachedRange.raw)){
+   await recordEvidence({provider:'adsb.aero',kind:'Copertura archivio',url:'https://adsb.aero/api/v1/data-range',raw:cachedRange.raw,cached:true,receivedAt:new Date(cachedRange.at).toISOString(),details:'Intervallo in cache consultato prima della ricerca; non prova la copertura di ogni volo'});
+  }
+  if(id!==aeroEpoch||key!==searchKey()||demo)return;
   const r=await getAero().search(q);
   if(id===aeroEpoch&&key===searchKey())await recordEvidence({provider:'adsb.aero / adsb.lol',kind:'Ricerca ADS-B',url:'https://adsb.aero/api/v1/query',method:'POST',parameters:q.body,raw:r.raw,receivedAt:new Date(r.at).toISOString(),cached:r.cached,details:r.data.flights.length+' candidati; associazioni non equivalenti a un piano di volo'});
   if(id!==aeroEpoch||key!==searchKey()||demo)return;

@@ -26,6 +26,7 @@ const capability=`<?xml version="1.0"?><WMT_MS_Capabilities version="1.1.1"><Cap
   }
   if(r.request().method()==='OPTIONS')return r.fulfill({status:204,headers:{...headers,'access-control-allow-methods':'GET,POST,OPTIONS','access-control-allow-headers':'content-type'}});
   if(u.hostname==='adsb.aero'){
+    if(u.pathname.endsWith('/data-range'))return r.fulfill({json:{first_date:'2025-06-16',last_date:'2026-12-17'},headers});
     if(u.pathname.endsWith('/query')){counts.query++;assert.equal(r.request().postDataJSON().include_path,false);return r.fulfill({json:{flights:[flight]},headers})}
     counts.detail++;return r.fulfill({json:flight,headers});
   }
@@ -105,6 +106,8 @@ const capability=`<?xml version="1.0"?><WMT_MS_Capabilities version="1.1.1"><Cap
  assert.equal(await page.locator('#frameStrip button').count(),4);assert.equal(counts.nasaFrame,4);
  await page.click('#fetchTaf');await page.waitForFunction(()=>document.querySelector('#tafStatus').textContent.includes('EDDM: 1'));assert.ok(await page.evaluate(()=>projectFile().tafs.length===1));assert.ok(await page.evaluate(()=>projectFile().audit.some(a=>a.kind==='TAF'&&a.raw&&a.sha256)));
  await page.evaluate(()=>localStorage.removeItem('altitude:aero:v1:last'));await page.fill('#flightNumber','TST123');await page.fill('#flightDate',date);await page.click('#reconstruct');await page.waitForFunction(()=>document.querySelector('#flightLookupStatus').textContent.includes('Nessun candidato'));assert.equal(await page.inputValue('#destination'),'');assert.match(await page.textContent('#flightSummary'),/identità commerciale non confermata/);
+ await page.evaluate(()=>localStorage.removeItem('altitude:aero:v1:last'));await page.click('#checkAeroCoverage');await page.waitForFunction(()=>document.querySelector('#aeroCoverage').textContent.includes('2025-06-16'));const beforeRange=counts.query;
+ await page.fill('#archiveDate','2021-11-18');await page.click('#searchAero');await page.waitForFunction(()=>document.querySelector('#aeroStatus').textContent.includes('fuori dall’intervallo'));assert.equal(counts.query,beforeRange);assert.ok(await page.evaluate(()=>projectFile().audit.some(a=>a.kind==='Copertura archivio'&&a.raw)));
  assert.deepEqual(errors,[]);console.log('Browser integration passed',counts);
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});
