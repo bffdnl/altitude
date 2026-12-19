@@ -17,7 +17,7 @@ const capability=`<?xml version="1.0"?><WMT_MS_Capabilities version="1.1.1"><Cap
  const browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}: {})});
  try {
  const page=await browser.newPage({viewport:{width:1440,height:1000},acceptDownloads:true});
- const errors=[],counts={query:0,detail:0,iem:0,cap:0,frame:0,nasaCap:0,nasaFrame:0};page.on('pageerror',e=>errors.push(e.message));
+ const errors=[],counts={query:0,detail:0,iem:0,cap:0,frame:0,nasaCap:0,nasaFrame:0,registry:0};page.on('pageerror',e=>errors.push(e.message));
  page.on('dialog',d=>d.accept());
  await page.route('**/*',async r=>{
   const u=new URL(r.request().url()),headers={'access-control-allow-origin':'*'};
@@ -27,7 +27,7 @@ const capability=`<?xml version="1.0"?><WMT_MS_Capabilities version="1.1.1"><Cap
    const f=path.join(root,u.pathname==='/'?'index.html':u.pathname.slice(1));return r.fulfill({path:f});
   }
   if(r.request().method()==='OPTIONS')return r.fulfill({status:204,headers:{...headers,'access-control-allow-methods':'GET,POST,OPTIONS','access-control-allow-headers':'content-type'}});
-  if(u.hostname==='api.adsbdb.com'){return r.fulfill({json:{response:{aircraft:{registration:'N123AB',mode_s:'ABCDEF',icao_type:'A319'}}},headers});}
+  if(u.hostname==='api.adsbdb.com'){counts.registry++;return r.fulfill({json:{response:{aircraft:{registration:'N123AB',mode_s:'ABCDEF',icao_type:'A319'}}},headers});}
   if(u.hostname==='adsb.aero'){
     if(u.pathname.endsWith('/data-range'))return r.fulfill({json:{first_date:'2025-06-16',last_date:'2026-12-17'},headers});
     if(u.pathname.endsWith('/query')){counts.query++;assert.equal(r.request().postDataJSON().include_path,false);return r.fulfill({json:{flights:[flight]},headers})}
@@ -126,15 +126,16 @@ const capability=`<?xml version="1.0"?><WMT_MS_Capabilities version="1.1.1"><Cap
  await page.waitForFunction(()=>!document.querySelector('#reconstruct').disabled,{},{timeout:45000});
  await page.selectOption('#weatherProduct','infrared');await page.evaluate(()=>{tafLast=0;localStorage.removeItem('altitude:iem:v1:last')});
  await page.fill('#flighteraUrl','https://www.flightera.net/en/flight_details/Test-Munich-Florence/EN1234/EDDM/2023-05-30');
- await page.fill('#flighteraText','EN1234\nIDENTIFIER EN1234 DLA1234\nMUC\nFLR\n30. May 2023\nDEPARTURE\n30 May 13:09 CEST\n11:09 UTC\nTook off\nARRIVAL\n30 May 14:45 CEST\n12:45 UTC\nLanded\nAIRCRAFT N123AB');
- const beforeOld=counts.query;
+ await page.fill('#flighteraText','Test Airline EN1234\nMay 30, 2023\nMUC\nFlag for de\nMunich\n→\n1h 36m\nFLR\nFlag for it\nFlorence\nTook off\nTue, May 30, 13:0912:45\nLanded\nTue, May 30, 14:4514:30\nRecent flights: 2 on time, 3 late\nOriginal departure\n12:45 CEST\nOriginal arrival\n14:30 CEST\nAIRCRAFT\nAirbus A319\nHex code\nABCDEF\nAIRCRAFT\nN123AB\nRecent Flights\nIDENTIFIER\nEN1234\nDLA1234\nAIRLINE\nTest Airline');
+ const beforeOld=counts.query,beforeRegistry=counts.registry;
  await page.click('#parseFlightera');
  await page.waitForFunction(()=>document.querySelector('#flightLookupStatus').textContent.includes('Meteo in acquisizione per gli aeroporti'),{},{timeout:45000});
  assert.equal(counts.query,beforeOld);
  assert.equal(await page.inputValue('#flightDate'),'2023-05-30');
  assert.equal(await page.inputValue('#registration'),'N123AB');
- assert.equal(await page.inputValue('#hex'),'');
- assert.equal(await page.inputValue('#hexCandidate'),'abcdef');
+ assert.equal(await page.inputValue('#hex'),'abcdef');
+ assert.equal(await page.inputValue('#hexCandidate'),'');
+ assert.equal(counts.registry,beforeRegistry,'no registry lookup when the card reports HEX');
  assert.equal(await page.inputValue('#landingUTC'),'2023-05-30T12:45');
  await page.waitForFunction(()=>projectFile().audit.some(a=>a.kind==='Contesto meteo senza traccia'));
  await page.waitForFunction(()=>document.querySelector('#seriesStatus').textContent.includes('4/4 frame pronti'),{},{timeout:25000});

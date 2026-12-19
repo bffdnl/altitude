@@ -1,8 +1,10 @@
-# Altitude · v0.5.2-dev (anteprima pubblica)
+# Altitude · v0.5.3-dev (anteprima pubblica)
 
 **Stato: versione di sviluppo per prova pubblica, non certificata.** v0.5.2-dev mantiene il passaggio all'identificazione aircraft-first: ricerca esatta numero commerciale/data locale nell'indice statico, poi HEX storico se disponibile, altrimenti matricola e associazione ADS-B osservata. Nessun callsign sintetizzato da Wikidata. Solo un riscontro univoco non troncato con aeroporto di partenza e decollo entro ±10 minuti consente il download automatico della traccia. La destinazione prevista non è un vincolo. Una corrispondenza compatibile non certifica identità o causa. Se l'indice non copre il volo, Altitude propone l'importazione manuale senza inventare dati. L’indice contiene un campione reale di 208 record BTS del vettore HA del 15/01/2023, soli voli nazionali USA. Nessuna fonte globale ed europea autorizzata per matricola storica è stata verificata. La copertura ADS-B osservata il 18/12/2026 è 16/06/2025–17/12/2026.
 
 Per iniziare: [importazione manuale da link Flightera](#importazione-manuale-da-link-flightera-v052-dev).
+
+**Correzione v0.5.3:** supporto al nuovo layout Flightera con data inglese mese-giorno-anno, codici aeroporto prima dei dettagli, orari effettivi e schedulati concatenati, HEX esplicito e matricola. Se la data della scheda non coincide con quella richiesta, segnala entrambe. L’UTC viene derivato solo in presenza del fuso indicato nel blocco dell’orario originale, stessa data locale, orari schedulati coerenti; gli orari derivati sono dichiarati come tali. HEX della scheda non è un riscontro ADS-B. Nessuna ricerca anagrafica supplementare se la scheda riporta già il codice.
 
 ## Architettura e integrazione
 
