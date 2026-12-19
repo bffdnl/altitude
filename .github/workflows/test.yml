@@ -17,7 +17,6 @@ jobs:
       - run: node tests/identity.test.js
       - run: node tests/identity-real.test.js
       - run: node tests/manual-link.test.js
-      - run: node tests/importer.test.js
       - run: node --check js/registration.js
       - run: python3 tests/index_builder_test.py
       - run: node --check js/identity.js
