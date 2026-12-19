@@ -46,4 +46,4 @@ Il progetto salvato può essere riaperto senza riscaricare i dati che incorpora,
 
 **Stato:** prototipo con dati meteo, ADS-B e documentazione; identificazione commerciale storica automatica ancora incompleta. Nessuna pretesa di attestazione ufficiale o prova autonoma della causa di un dirottamento.
 
-Il catalogo statico iniziale è vuoto. L’adattatore BTS è una prova limitata ai voli nazionali USA, non una soluzione per Air Dolomiti o altri voli europei. Senza una fonte autorizzata e indicizzata numero/data/aeromobile, non è possibile completare automaticamente il primo passaggio.
+Il catalogo statico contiene il solo campione reale HA del 15/01/2023 (208 record) estratto da BTS. L’adattatore BTS è una prova limitata ai voli nazionali USA, non una soluzione per Air Dolomiti o altri voli europei. Senza una fonte autorizzata e indicizzata numero/data/aeromobile, non è possibile completare automaticamente il primo passaggio.
