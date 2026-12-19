@@ -14,6 +14,9 @@ assert.equal(A.candidates({flights:[flight]},A.query(day,'','DLA1934')).length,0
 assert.equal(A.candidates({flights:[flight]},A.query(day,'','DLA1TW')).length,1);
 assert.deepEqual(A.query(day,'','','I-ADJR').body.match,{registration_prefix:'I-ADJR'});
 assert.equal(A.candidates({flights:[flight]},A.query(day,'','','I-ADJR')).length,1);
+assert.deepEqual(A.normalizeCoverage({first_date:'2025-06-16',last_date:'2026-12-17'}),{first_date:'2025-06-16',last_date:'2026-12-17'});
+assert.throws(()=>A.normalizeCoverage({first_date:'2026-02-31',last_date:'2026-12-17'}));
+assert.throws(()=>A.normalizeCoverage({first_date:'2026-12-18',last_date:'2026-12-17'}));
 assert.equal(C.parse('track,timestamp,lat,lon,break_before\nT,2026-11-18T14:15:00Z,48,11,true','t.csv')[0].points[0].breakBefore,true);
 (async()=>{
  const items=new Map(),storage={getItem:k=>items.get(k)??null,setItem:(k,v)=>items.set(k,v),removeItem:k=>items.delete(k)};
@@ -27,5 +30,9 @@ assert.equal(C.parse('track,timestamp,lat,lon,break_before\nT,2026-11-18T14:15:0
  r=await a.detail(id);assert.equal(r.cached,true);now+=10001;mode='limit';
  await assert.rejects(a.search(A.query(day,'300559','')),/429/);now+=11000;
  await assert.rejects(a.search(A.query(day,'300560','')),/sospesa/);assert.equal(calls,3);
+ const otherItems=new Map(),otherStore={getItem:k=>otherItems.get(k)??null,setItem:(k,v)=>otherItems.set(k,v),removeItem:k=>otherItems.delete(k)};
+ let rangeCalls=0;const covered=A.client({storage:otherStore,clock:()=>now,fetcher:async(url)=>{rangeCalls++;assert.ok(url.endsWith('/data-range'));return new Response(JSON.stringify({first_date:'2025-06-16',last_date:'2026-12-17'}))}});
+ const range=await covered.coverage();assert.equal(range.data.first_date,'2025-06-16');assert.equal((await covered.coverage()).cached,true);
+ await assert.rejects(covered.search(A.query('2021-11-18','300558','')),/fuori dall’intervallo/);assert.equal(rangeCalls,1);
  console.log('adsb.aero tests passed')
 })().catch(e=>{console.error(e);process.exitCode=1});

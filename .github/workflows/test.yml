@@ -13,6 +13,14 @@ jobs:
       - run: node tests/core.test.js
       - run: node tests/weather.test.js
       - run: node tests/iem.test.js
+      - run: node tests/evidence.test.js
+      - run: node tests/identity.test.js
+      - run: node tests/identity-real.test.js
+      - run: node tests/manual-link.test.js
+      - run: node --check js/registration.js
+      - run: python3 tests/index_builder_test.py
+      - run: node --check js/identity.js
+      - run: node --check js/evidence.js
       - run: node tests/adsb-aero.test.js
       - run: node --check js/adsb-aero.js
       - run: node --check js/app.js
