@@ -142,6 +142,20 @@ const capability=`<?xml version="1.0"?><WMT_MS_Capabilities version="1.1.1"><Cap
  await page.waitForFunction(()=>projectFile().metars.length===1&&projectFile().tafs.length===1);
  assert.equal(await page.evaluate(()=>projectFile().tracks.length),0);assert.match(await page.textContent('#replayBasis'),/NO TRACCIA/);
 
+
+ // Import a bounded daily ADSB.lol packet into the old-flight case, not the entire aircraft rotation.
+ const zlib=require('node:zlib'),cryptoPkg=require('node:crypto'),base=Date.parse('2023-05-30T00:00:00Z')/1000;
+ const sourceBytes=zlib.gzipSync(Buffer.from(JSON.stringify({icao:'abcdef',r:'N123AB',timestamp:base,trace:[[30000,51,9,35000,300,0,0,null,{flight:'PREV'}],[40200,48.35,11.79,1000,150,0,0,null,{flight:'DLA1234'}],[45000,43.81,11.20,'ground',10,0,0,null,{flight:'DLA1234'}],[50000,49,10,25000,300,0,0,null,{flight:'NEXT'}]]})));
+ const release='https://github.com/adsblol/globe_history_2023/releases/tag/v2023.05.30-planes-readsb-prod-0';
+ const packet={schema:'altitude/adsblol-archive/v1',day:'2023-05-30',hex:'abcdef',source:{release,assets:[{size:10240,url:release.replace('/tag/','/download/')+'/mock.tar'}],license:'https://opendatacommons.org/licenses/odbl/1-0/',member:'./traces/ef/trace_full_abcdef.json',offset:512,size:sourceBytes.length,sha256:cryptoPkg.createHash('sha256').update(sourceBytes).digest('hex'),pointCountDay:4,method:'HTTP Range',retrievedAt:'2026-12-19T10:00:00Z'},data:sourceBytes.toString('base64')};
+ await page.evaluate(()=>{document.querySelector('#advancedAero').open=true;document.querySelector('#archiveAssist').open=true});
+ await page.setInputFiles('#archivePacket',{name:'adsblol-2023-05-30-abcdef.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(packet))});
+ await page.waitForFunction(()=>projectFile().tracks.length===1);
+ assert.ok(await page.evaluate(()=>projectFile().tracks[0].points.length===2&&projectFile().tracks[0].observedCallsign==='DLA1234'));
+ assert.ok(await page.evaluate(()=>projectFile().audit.some(a=>a.kind==='Import archivio storico'&&a.raw&&a.sha256)));
+ assert.match(await page.textContent('#archiveStatus'),/2 di 4 punti/);
+ assert.equal(await page.inputValue('#destination'),'LIRQ');
+
  assert.deepEqual(errors,[]);console.log('Browser integration passed',counts);
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});
