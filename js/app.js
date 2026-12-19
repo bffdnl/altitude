@@ -241,7 +241,7 @@ $('loadAero').onclick=async()=>{
 function renderFlightSummary(){
  const el=$('flightSummary'),c=getCase();el.replaceChildren();
  if(!c.flightNumber&&!c.origin&&!c.destination){el.textContent='Nessun volo selezionato';return}
- el.append(elem('strong',(c.flightNumber||'Volo')+' · '+(c.flightDate||c.archiveDate||'data n/d')), elem('small',c.aircraftSource?.startsWith('Ipotesi di ricerca:')?'RICERCA ADS-B · identità commerciale non confermata':c.routeSource==='Destinazione programmata non verificata'?'Identificazione in corso · identità commerciale non confermata':''),elem('div',(c.origin||'?')+' → '+(c.destination||'?')+' · prevista'),elem('div','Arrivo riportato: '+(c.alternate||'non identificato')),elem('small','Arrivo associato ADS-B: '+(tracks.find(t=>t.active&&t.icao24===c.hex)?.observedArrival||'n/d')+' (non prova di atterraggio)'),elem('small','Aeromobile: '+(c.registration||'non identificato')+' · HEX '+(c.hex|| (c.hexCandidate?c.hexCandidate+' (anagrafico attuale, non verificato)':'n/d'))+' · Callsign osservato: '+(tracks.find(t=>t.active&&t.icao24===c.hex)?.observedCallsign||'n/d')));
+ el.append(elem('strong',(c.flightNumber||'Volo')+' · '+(c.flightDate||c.archiveDate||'data n/d')), elem('small',c.aircraftSource?.startsWith('Ipotesi di ricerca:')?'RICERCA ADS-B · identità commerciale non confermata':c.routeSource==='Destinazione programmata non verificata'?'Identificazione in corso · identità commerciale non confermata':''),elem('div',(c.origin||'?')+' → '+(c.destination||'?')+' · prevista'),elem('div','Arrivo riportato: '+(c.alternate||'non identificato')),elem('small','Arrivo associato ADS-B: '+(tracks.find(t=>t.active&&t.icao24===c.hex)?.observedArrival||'n/d')+' (non prova di atterraggio)'),elem('small','Aeromobile: '+(c.registration||'non identificato')+' · HEX '+((c.hex?c.hex+(c.aircraftSource?.includes('Flightera')&&!tracks.some(t=>t.active&&t.icao24===c.hex)?' (riportato dalla scheda, non verificato ADS-B)':''):'')|| (c.hexCandidate?c.hexCandidate+' (anagrafico attuale, non verificato)':'n/d'))+' · Callsign osservato: '+(tracks.find(t=>t.active&&t.icao24===c.hex)?.observedCallsign||'n/d')));
 }
 function lookupCurrent(q,epoch){return epoch===auditEpoch&&!demo&&$('flightNumber').value===q.number&&$('flightDate').value===q.day}
 async function resolveAircraft(q,epoch,meta){
@@ -323,7 +323,7 @@ function previewFlightera(){
  const input=$('flighteraUrl'),info=$('flighteraPreview'),open=$('openFlightera');
  open.disabled=true;
  if(!input.value.trim()){info.textContent='Incolla il link: numero, data e partenza saranno riconosciuti automaticamente.';return}
- try{const q=AltitudeFlightera.source(input.value.trim());info.textContent=q.number+' · '+q.day+' · partenza '+q.origin+(airports[q.origin]?' ('+airports[q.origin][2]+')':'')+' · link riconosciuto; matricola e destinazione verranno estratte dal testo della scheda.';open.disabled=false}
+ try{const q=AltitudeFlightera.source(input.value.trim());info.textContent=q.number+' · '+q.day+' · partenza '+q.origin+(airports[q.origin]?' · '+airports[q.origin][2].replace(/ \([A-Z]{2}\)$/,'')+(airports[q.origin][3]?' ('+airports[q.origin][3]+' / '+q.origin+')':''):'')+' · link riconosciuto; matricola e destinazione verranno estratte dal testo della scheda.';open.disabled=false}
  catch(e){info.textContent=e.message}
 }
 $('flighteraUrl').addEventListener('input',previewFlightera);
@@ -359,7 +359,7 @@ async function importFlightera(){
   $('flighteraUrl').value=input;$('flighteraText').value=raw;previewFlightera();
   $('flightNumber').value=q.number;$('flightDate').value=q.day;$('caseName').value=q.number+' · '+q.day;
   const epoch=++auditEpoch;
-  await recordEvidence({provider:'Flightera (testo fornito dall’utente)',kind:'Metadati dichiarati',url:src,raw,details:'Testo copiato dall’utente; volo/data confrontati con la scheda, origine confrontata con il link se fornito. Origine non autenticata automaticamente.'},epoch);
+  await recordEvidence({provider:'Flightera (testo fornito dall’utente)',kind:'Metadati dichiarati',url:src,raw,parameters:{flight:q.number,day:q.day,origin:parsed.origin,destination:parsed.destination,registration:parsed.registration||null,reportedHex:parsed.hex||null,departureUTC:parsed.departureUTC||null,landingUTC:parsed.landingUTC||null},details:'Testo copiato dall’utente; volo/data confrontati con la scheda, origine confrontata con il link se fornito. Origine non autenticata automaticamente. '+parsed.notes},epoch);
   if(!lookupCurrent(q,epoch))return;applyIdentity(parsed,src);
   info.textContent='Scheda importata: '+(parsed.registration||'matricola non riconosciuta')+' · '+parsed.origin+' → '+parsed.destination+'.';
   await resolveAircraft(q,epoch,parsed);

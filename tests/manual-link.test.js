@@ -20,3 +20,69 @@ assert.throws(()=>R.normalize('OO-XYZ',{response:{aircraft:{registration:'OO-ABC
  assert.equal((await client.lookup('OO-XYZ')).hex,'abcdef');assert.equal((await client.lookup('OO-XYZ')).cached,true);assert.equal(calls,1);
  console.log('Manual link and candidate registry tests passed');
 })().catch(e=>{console.error(e);process.exitCode=1});
+
+// New Flightera format: synthetic details, same layout as reported clipboard.
+const modernLink='https://www.flightera.net/en/flight_details/Test-Florence-Brussels/XX123/LIRQ/2023-05-22';
+const modernCard=`Skip to content
+MAP
+SEARCH
+API
+EN
+Synthetic Airline XX123
+May 22, 2023
+Share
+Arrived 43 min late
+FLR
+Flag for it
+Florence
+→
+1h 26m
+937km / 582mi
+BRU
+Flag for be
+Brussels
+Took off
+Mon, May 22, 12:3611:30
+Landed
+Mon, May 22, 14:0313:20
+Recent flights: 2 on time, 3 late (15+ min)
+What happened to this flight
+Original departure
+11:30 CEST
+Original arrival
+13:20 CEST
+AIRCRAFT
+Airbus A319
+Hex code
+ABCDEF
+AIRCRAFT
+OO-XYZ
+More Information
+→
+This aircraft on 22 May
+This flight
+12:36–14:03
+XX123
+FLR → BRU
+Recent Flights
+Landed
+Mon, 30 Nov
+Hex code
+123456
+AIRCRAFT
+OO-WWW
+IDENTIFIER
+XX123
+XXX123
+AIRLINE
+Synthetic Airline
+FREQUENTLY ASKED QUESTIONS`;
+const modern=F.parseLink(modernLink,modernCard,db);
+assert.deepEqual([modern.day,modern.origin,modern.destination,modern.registration,modern.hex,modern.callsign,modern.departureUTC,modern.landingUTC],['2023-05-22','LIRQ','EBBR','OO-XYZ','abcdef','XXX123','2023-05-22T10:36','2023-05-22T12:03']);
+assert.throws(()=>F.parseLink(modernLink.replace('05-22','05-30'),modernCard,db),/2023-05-22.*2023-05-30/);
+assert.throws(()=>F.parseLink(modernLink,modernCard.replace('FLR\nFlag','MUC\nFlag'),db),/partenza/);
+assert.equal(F.parseLink(modernLink,modernCard.replace('11:30 CEST','11:30'),db).departureUTC,'');
+assert.equal(F.parseLink(modernLink,modernCard.replace('12:3611:30','12:3611:31'),db).departureUTC,'');
+assert.equal(F.parseLink(modernLink,modernCard.replace('Hex code\nABCDEF','Hex code\nABCDEF\nHex code\n123456'),db).hex,'');
+assert.equal(F.parseLink(modernLink,modernCard.replace('Mon, May 22, 12:3611:30','Tue, May 23, 12:3611:30'),db).departureUTC,'');
+console.log('Modern Flightera layout tests passed');
